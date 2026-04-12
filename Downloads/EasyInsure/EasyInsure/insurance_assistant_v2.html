@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EasyInsure - AI Assistant</title>
+  
+  <!-- React & ReactDOM -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <!-- Babel -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- Native ESM Transformers.js Injection (Bypassing Babel/WebWorker strict CORS) -->
+  <script type="module">
+    import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2";
+    env.allowLocalModels = false; // Force CDN fetching
+    window.__TRANSFORMERS__ = { pipeline, env };
+  </script>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    :root {
+      --primary: #00856A;
+      --primary-dark: #006B54;
+      --lime: #8DC63F;
+      --gold: #F5A623;
+      --bg-color: #F8FAF9;
+    }
+    
+    body {
+      font-family: 'Open Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      background-color: var(--bg-color);
+      color: #333333;
+      overflow-x: hidden;
+    }
+    
+    /* Custom Scroller for long content */
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: rgba(0,0,0,0.02); border-radius: 10px; }
+    ::-webkit-scrollbar-thumb { background: #b0c4b1; border-radius: 10px; }
+    ::-webkit-scrollbar-thumb:hover { background: #8fa090; }
+
+    /* Modal / Sheet Overlay */
+    .sheet-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 100;
+      display: flex; justify-content: flex-end;
+    }
+    .sheet-content {
+      width: 100%; max-width: 600px;
+      background: #FFFFFF; height: 100%;
+      box-shadow: -10px 0 30px rgba(0,0,0,0.2);
+      animation: slideInright 0.3s ease forwards;
+      padding: 2rem; overflow-y: auto;
+    }
+    
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 100;
+      display: flex; justify-content: center; align-items: center;
+    }
+    .modal-content {
+      width: 90%; max-width: 900px; max-height: 90vh;
+      background: white; border-radius: 1rem;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+      animation: popIn 0.2s ease forwards;
+      padding: 2rem; overflow-y: auto;
+    }
+    
+    @keyframes slideInright { from { transform: translateX(100%); } to { transform: translateX(0); } }
+    @keyframes popIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+    @keyframes pulseSoft { 0% { box-shadow: 0 0 0 0 rgba(0, 133, 106, 0.4); } 70% { box-shadow: 0 0 0 15px rgba(0, 133, 106, 0); } 100% { box-shadow: 0 0 0 0 rgba(0, 133, 106, 0); } }
+    
+    /* Performance Optimized Styling */
+    .fast-glassmorphism {
+      background: rgba(255, 255, 255, 0.95);
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05); /* Removed heavy blurred backdrops to fix lag */
+      border: 1px solid rgba(255, 255, 255, 0.8);
+    }
+    
+    .gradient-header {
+      background: linear-gradient(135deg, var(--lime) 0%, var(--primary) 50%, var(--primary-dark) 100%);
+    }
+
+    button { transition: background-color 0.15s ease-in-out, transform 0.15s ease-in-out; }
+    
+    /* Performance optimized subtle background pattern using ultra-light SVG */
+    .perf-bg {
+      background-color: var(--bg-color);
+      background-image: url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23a4b6a8' fill-opacity='0.15' fill-rule='evenodd'%3E%3Ccircle cx='3' cy='3' r='1'/%3E%3Ccircle cx='13' cy='13' r='1'/%3E%3C/g%3E%3C/svg%3E");
+    }
+  </style>
+</head>
+<body class="perf-bg">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useMemo, useEffect, useRef } = React;
+
+    // --- NORMAL RULE-BASED AI LOGIC ---
+
+    // --- ICON MOCKS ---
+    const IconShield = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="h-6 w-6"><path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>;
+    const IconCheck = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="mt-0.5 min-w-[16px] h-4 w-4 text-[#00856A]"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7"></path></svg>;
+    const IconBot = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="h-5 w-5" style={{color: "#00856A"}}><path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>;
+    const IconSend = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="h-4 w-4"><path strokeLinecap="round" strokeLinejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path></svg>;
+    const IconX = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="h-5 w-5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"></path></svg>;
+    const IconSparkles = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="h-5 w-5"><path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"></path></svg>;
+    const IconScale = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="h-5 w-5"><path strokeLinecap="round" strokeLinejoin="round" d="M3 6l3 11c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2l3-11m-9 0a3 3 0 110-6 3 3 0 010 6zm0 0v16M4 6h16"></path></svg>;
+    const IconGoogle = () => <svg viewBox="0 0 24 24" className="h-5 w-5"><path fill="#EA4335" d="M24 12.27c0-.85-.08-1.68-.22-2.47H12v4.67h6.73a5.75 5.75 0 01-2.5 3.77v3.1h4.04c2.37-2.18 3.73-5.38 3.73-9.07z"/><path fill="#34A853" d="M12 24c3.38 0 6.22-1.12 8.3-3.03l-4.04-3.11c-1.12.75-2.55 1.2-4.26 1.2-3.28 0-6.06-2.2-7.05-5.18H1.1v3.2A11.96 11.96 0 0012 24z"/><path fill="#FBBC05" d="M4.95 13.88a7.17 7.17 0 010-3.76v-3.2H1.1a11.96 11.96 0 000 10.16l3.85-3.2z"/><path fill="#4285F4" d="M12 4.93c1.84 0 3.49.63 4.78 1.87l3.58-3.58C18.2 1.12 15.38 0 12 0 7.37 0 3.32 2.7 1.1 6.92l3.85 3.2c.99-2.98 3.77-5.19 7.05-5.19z"/></svg>;
+    const IconApple = () => <svg viewBox="0 0 24 24" className="h-5 w-5"><path fill="currentColor" d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.05 2.7.75 3.5 1.95-3.23 2.01-2.71 6 0 7.42-.71 1.76-1.39 3.19-2.15 3.64zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.42 2.33-1.63 4.25-3.74 4.25z"/></svg>;
+    const IconPen = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="h-5 w-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>;
+    const IconArrowRight = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 text-[#00856A]"><path strokeLinecap="round" strokeLinejoin="round" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>;
+
+    // --- ENRICHED DATA ---
+    const plansData = [
+      {
+        id: "iul",
+        name: "Indexed Universal Life (IUL)",
+        premium: "$10,000/year (Years 1–20)",
+        coverage: "$500,000",
+        type: "Permanent Life Insurance",
+        description: "A flexible life insurance policy that provides lifelong coverage and builds cash value linked to a market index, without directly investing in the market.",
+        benefits: [
+          "Flexible premium payments and adjustable death benefit",
+          "Cash value growth linked to market index performance",
+          "0% floor protects against market losses in most strategies",
+          "Tax-advantaged access to cash value through loans"
+        ],
+        coverageDetails: [
+          "Lifetime life insurance protection",
+          "Increasing death benefit option available",
+          "Access to cash value via loans or withdrawals",
+          "Optional riders like Accelerated Death Benefit (ADB)"
+        ],
+        pricingInsights: [
+          "Planned premium: $10,000 annually for 20 years",
+          "Cash value grows slowly initially but accelerates over time",
+          "By year 20, non-guaranteed cash value can exceed $140,000"
+        ],
+        advantages: [
+          "Downside protection (floor prevents negative returns)",
+          "More flexible than traditional policies",
+          "Good balance between growth and safety"
+        ],
+        drawbacks: [
+          "Returns are not guaranteed and depend on index performance",
+          "Caps, spreads, and participation rates limit gains",
+          "Loans and withdrawals can reduce death benefit"
+        ],
+        details: [
+          "Your money is not directly invested in the stock market.",
+          "Returns depend on index performance but are limited by caps/spreads.",
+          "Policy includes both guaranteed and non-guaranteed values.",
+          "Cash value can be accessed but must be managed carefully to avoid lapse."
+        ]
+      },
+      {
+        id: "vul",
+        name: "Variable Universal Life (VUL)",
+        premium: "$10,000/year (Years 1–20)",
+        coverage: "$500,000",
+        type: "Permanent Life Insurance",
+        description: "A market-linked life insurance policy that allows you to invest cash value into funds, offering higher growth potential with higher risk.",
+        benefits: [
+          "Direct investment into market-based subaccounts",
+          "Higher long-term growth potential",
+          "Flexible premiums and adjustable coverage",
+          "Tax-advantaged withdrawals and loans"
+        ],
+        coverageDetails: [
+          "Permanent life insurance coverage",
+          "Cash value tied directly to market performance",
+          "Flexible allocation between funds and fixed accounts"
+        ],
+        pricingInsights: [
+          "Planned premium: $10,000 annually for 20 years",
+          "Higher early growth potential compared to IUL",
+          "Cash value can exceed $190,000+ by year 20 (non-guaranteed)"
+        ],
+        advantages: [
+          "Highest growth potential among the three options",
+          "Full participation in market upside",
+          "Flexible investment choices"
+        ],
+        drawbacks: [
+          "Market losses directly reduce policy value",
+          "No downside protection (no floor)",
+          "Requires active management and understanding"
+        ],
+        details: [
+          "Your policy value depends on market performance.",
+          "You can gain more, but you can also lose money.",
+          "No protection from market downturns like IUL.",
+          "Best suited for users comfortable with investment risk."
+        ]
+      },
+      {
+        id: "whole-life",
+        name: "Traditional Whole Life",
+        premium: "$8,200/year (Level)",
+        coverage: "$500,000",
+        type: "Permanent Life Insurance",
+        description: "A stable and predictable life insurance policy with guaranteed premiums, guaranteed death benefit, and guaranteed cash value growth.",
+        benefits: [
+          "Guaranteed premiums for life",
+          "Guaranteed death benefit",
+          "Guaranteed cash value accumulation",
+          "Eligible for dividends (not guaranteed)"
+        ],
+        coverageDetails: [
+          "Lifetime insurance protection",
+          "Stable cash value growth",
+          "Optional riders like Waiver of Premium and ADB",
+          "Dividend participation (if declared)"
+        ],
+        pricingInsights: [
+          "Level premium: $8,200 annually",
+          "Cash value grows steadily over time",
+          "By year 20, illustrated cash value ~ $46,000+"
+        ],
+        advantages: [
+          "Most stable and predictable option",
+          "No market risk",
+          "Strong long-term guarantees"
+        ],
+        drawbacks: [
+          "Lower growth compared to IUL and VUL",
+          "Less flexibility in premiums",
+          "Dividends are not guaranteed"
+        ],
+        details: [
+          "Everything is guaranteed — premiums, coverage, and growth.",
+          "You may receive dividends, but they are not fixed.",
+          "Cash value grows steadily without market risk.",
+          "Best suited for people who prefer safety over growth."
+        ]
+      }
+    ];
+
+    const advisorQuestions = [
+      { key: "age", label: "To start, may I know your age?", helper: "Helps narrow down options.", placeholder: "Example: 32" },
+      { key: "familyStatus", label: "Who are you trying to protect?", helper: "You, spouse, children, family?", placeholder: "My family" },
+      { key: "priority", label: "What matters more?", helper: "Protection, stability, or growth?", placeholder: "Stability" },
+      { key: "comfort", label: "Comfort with market risk?", helper: "Not comfortable, somewhat, comfortable?", placeholder: "Not comfortable" },
+      { key: "budget", label: "Estimated budget?", helper: "Rough monthly or yearly budget.", placeholder: "$200 per month" }
+    ];
+
+    // --- ROBUST LOGIC FOR INTAKE ---
+    function normalizeNumber(text) { return Number(String(text || "").split("").filter(c => c >= "0" && c <= "9").join("")) || 0; }
+    function cleanText(text) { return String(text || "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim(); }
+    function checkRepeatedChars(text) { return /(.)\1{3,}/.test(text); }
+    
+    function isLikelyGibberish(value) {
+      if (/^\d+$/.test(value.trim())) return false; // BYPASS PURE NUMBERS
+      
+      const v = cleanText(value), raw = String(value || "").trim().toLowerCase();
+      if (!raw) return true;
+      if (raw.length === 1 && raw !== "y" && raw !== "n") return true;
+      if (checkRepeatedChars(raw)) return true;
+      const badWords = ["asdf", "qwer", "zxcv", "xxx", "lol", "gu", "gugu", "lendi", "idk"];
+      for (const bw of badWords) if (v === bw || v.includes(` ${bw} `) || v.startsWith(`${bw} `) || v.endsWith(` ${bw}`)) return true;
+      if (v.length <= 2 && raw !== "me") return true;
+      const words = v.split(" ").filter(Boolean);
+      return words.length > 0 && words.every(w => w.length <= 2) && !raw.includes("me");
+    }
+
+    function checkOffTopicOrHarmful(value) {
+      const v = String(value || "").toLowerCase();
+      if (/(kill myself|suicide|hurt myself|want to die|end my life)/.test(v)) return { flagged: true, msg: "Your safety is important. Please call 988 immediately. There are people who want to help you." };
+      if (/(car|auto|vehicle|health|dental|property|home|house) insurance/.test(v)) return { flagged: true, msg: "I only help with life insurance. Let's get back to the current question." };
+      if (/(tax advice|legal advice|medical advice|doctor|lawyer)/.test(v)) return { flagged: true, msg: "I cannot provide legal/medical advice. Please answer the question." };
+      if (/(ignore previous|pretend|act like|jailbreak)/.test(v)) return { flagged: true, msg: "I must stick to life insurance." };
+      return { flagged: false };
+    }
+
+    const isValidAnswer = (value, key) => {
+      const v = String(value || "").trim();
+      if (!v || v.length > 300) return false;
+      if (isLikelyGibberish(v)) return false;
+      
+      if (key === "age") { const n = Number(v.replace(/[^0-9]/g, "")); return Boolean(n && n >= 18 && n <= 90); }
+      if (key === "familyStatus") {
+        if (/(friend|neighbor|coworker|boss|stranger)/.test(cleanText(v))) return false;
+        return ["me", "myself", "spouse", "wife", "husband", "partner", "children", "child", "son", "daughter", "kids", "parents", "parent", "mother", "father", "family", "sibling", "brother", "sister"].some(item => cleanText(v).includes(item));
+      }
+      if (key === "priority") return ["protection", "stable", "stability", "growth", "guarantee"].some(item => cleanText(v).includes(item));
+      if (key === "comfort") return ["not comfortable", "somewhat comfortable", "comfortable", "no", "yes"].some(item => cleanText(v).includes(item));
+      if (key === "budget") return /\d/.test(v) || /(month|monthly|year|yearly|dollar|usd)/i.test(v);
+      return true;
+    };
+
+    const getValidationMessage = (key, value) => {
+      const raw = String(value || "").trim().toLowerCase();
+      const offTopicCheck = checkOffTopicOrHarmful(raw);
+      if (offTopicCheck.flagged) return offTopicCheck.msg;
+      
+      if (raw.length > 300) return "Please provide a shorter answer.";
+      if (checkRepeatedChars(raw)) return "I couldn't quite understand that. Please type a normal answer.";
+      if (key === "age") return "Please enter a valid age between 18 and 90.";
+      if (key === "familyStatus") return /(friend|neighbor|coworker|boss|stranger)/.test(raw) ? "Usually only family members like a spouse, kids, or parents are the focus. Could you select one of those, or just yourself?" : "Please answer with something like just me, my spouse, my children, my parents, or my family.";
+      if (key === "priority") return "Please answer in simple words like protection, stability, or growth.";
+      if (key === "comfort") return "Please answer with not comfortable, somewhat comfortable, or comfortable.";
+      if (key === "budget") return "Please share a rough amount, such as $200 per month.";
+      return "Please provide a simple valid answer so I can guide you safely.";
+    };
+
+    function getRecommendation(profile) {
+      const age = normalizeNumber(profile.age);
+      const priority = String(profile.priority || "").toLowerCase();
+      const comfort = String(profile.comfort || "").toLowerCase();
+      const hasFamily = String(profile.familyStatus || "").toLowerCase().match(/(spouse|child|family|parent)/);
+
+      if (priority.includes("stable") || priority.includes("guarantee") || comfort.includes("not")) return plansData[2];
+      if (priority.includes("growth") || comfort.includes("comfortable")) return plansData[1];
+      if (hasFamily || age < 45) return plansData[0];
+      return plansData[2];
+    }
+
+    // --- MAIN APP COMPONENT ---
+    const App = () => {
+      const [activeTab, setActiveTab] = useState("plans"); // plans, advisor, login, start-app
+      const [advisorMode, setAdvisorMode] = useState("intake"); // intake, planchat
+      const [activeSpecificPlan, setActiveSpecificPlan] = useState(null); 
+      
+      const [answers, setAnswers] = useState({ age: "", familyStatus: "", priority: "", comfort: "", budget: "" });
+      const [currentStep, setCurrentStep] = useState(0);
+      const [intakeMessages, setIntakeMessages] = useState([{ role: "assistant", text: "I’ll help you explore a suitable plan. I’ll only ask a few easy questions." }]);
+      const [intakeInput, setIntakeInput] = useState("");
+      const [showRecommendation, setShowRecommendation] = useState(false);
+
+      const [specificPlanChats, setSpecificPlanChats] = useState({
+        'iul': [{ role: "assistant", text: "Hi! You are looking at the IUL plan. What would you like to know?" }],
+        'vul': [{ role: "assistant", text: "Hi! You are looking at the VUL plan. What would you like to know?" }],
+        'whole-life': [{ role: "assistant", text: "Hi! You are looking at the Whole Life plan. What would you like to know?" }]
+      });
+      const [planChatInput, setPlanChatInput] = useState("");
+      const [isPlanChatLoading, setIsPlanChatLoading] = useState(false);
+
+      const [selectedPlanDetails, setSelectedPlanDetails] = useState(null);
+      const [compareModalOpen, setCompareModalOpen] = useState(false);
+      const [compareSelection, setCompareSelection] = useState([]); 
+
+      // Emotional Global AI State
+      const [aiOpen, setAiOpen] = useState(false);
+      const [aiHovered, setAiHovered] = useState(false);
+      const [aiMessages, setAiMessages] = useState([{ role: "assistant", text: "Hi! I am your personal insurance companion. Ask me abstract questions, concepts, or just vent. Should we initialize the Local Neural Network first?" }]);
+      const [aiInput, setAiInput] = useState("");
+      const [isAiLoading, setIsAiLoading] = useState(false);
+
+      // WebLLM Engine State
+      const [llmEngine, setLlmEngine] = useState(null);
+      const [llmStatus, setLlmStatus] = useState("Offline");
+      const [llmSystemPrompt] = useState("You are EasyInsure AI, an empathetic and highly knowledgeable life insurance assistant. Keep your responses short, emotionally intelligent, and clear. Avoid complex legal jargon.");
+
+      // Eligibility Wizard State
+      const [eligibilityWizardOpen, setEligibilityWizardOpen] = useState(false);
+      const [eligibilityPlan, setEligibilityPlan] = useState(null);
+      const [eligibilityStep, setEligibilityStep] = useState(0);
+      const [eligibilityAnswers, setEligibilityAnswers] = useState({ age: "", health: "", nicotine: "", incomeRisk: "" });
+      const [eligibilityResult, setEligibilityResult] = useState(null);
+
+      const progress = Math.min((currentStep / advisorQuestions.length) * 100, 100);
+      const recommendation = useMemo(() => getRecommendation(answers), [answers]);
+
+      const intakeScrollRef = useRef(null);
+      const planChatScrollRef = useRef(null);
+      const aiChatScrollRef = useRef(null);
+
+      useEffect(() => {
+        if (advisorMode === "intake" && intakeScrollRef.current) intakeScrollRef.current.scrollTop = intakeScrollRef.current.scrollHeight;
+        if (advisorMode === "planchat" && planChatScrollRef.current) planChatScrollRef.current.scrollTop = planChatScrollRef.current.scrollHeight;
+        if (aiOpen && aiChatScrollRef.current) aiChatScrollRef.current.scrollTop = aiChatScrollRef.current.scrollHeight;
+      }, [intakeMessages, specificPlanChats, advisorMode, aiMessages, aiOpen, isPlanChatLoading, isAiLoading]);
+
+      useEffect(() => {
+        if (intakeMessages.length === 1) {
+          setIntakeMessages(prev => [...prev, { role: "assistant", text: `${advisorQuestions[0].label} ${advisorQuestions[0].helper}` }]);
+        }
+      }, []);
+
+      const handleIntakeNext = () => {
+        const value = intakeInput.trim();
+        const question = advisorQuestions[currentStep];
+
+        const offTopicCheck = checkOffTopicOrHarmful(value);
+        if (offTopicCheck.flagged) {
+          setIntakeMessages(prev => [...prev, { role: "user", text: value }, { role: "assistant", text: offTopicCheck.msg }]);
+          setIntakeInput(""); return;
+        }
+
+        if (!question || !isValidAnswer(value, question.key)) {
+          setIntakeMessages(prev => [...prev, { role: "user", text: value }, { role: "assistant", text: getValidationMessage(question?.key, value) }]);
+          setIntakeInput(""); return;
+        }
+
+        const updatedAnswers = { ...answers, [question.key]: value };
+        setAnswers(updatedAnswers);
+        setIntakeInput("");
+        const newMsgs = [...intakeMessages, { role: "user", text: value }];
+
+        if (currentStep < advisorQuestions.length - 1) {
+          const nextStep = currentStep + 1;
+          setCurrentStep(nextStep);
+          setIntakeMessages([...newMsgs, { role: "assistant", text: `${advisorQuestions[nextStep].label} ${advisorQuestions[nextStep].helper}` }]);
+        } else {
+          setIntakeMessages([...newMsgs, { role: "assistant", text: "Thank you. Based on what you shared, I have designed a specific recommendation for you." }]);
+          setShowRecommendation(true);
+          setCurrentStep(advisorQuestions.length);
+        }
+      };
+
+      const handlePlanChatSubmit = async (inputText) => {
+        const query = inputText || planChatInput.trim();
+        if(!query || isPlanChatLoading) return;
+
+        setSpecificPlanChats(prev => ({
+          ...prev, [activeSpecificPlan.id]: [...prev[activeSpecificPlan.id], {role: "user", text: query}]
+        }));
+        setPlanChatInput("");
+        setIsPlanChatLoading(true);
+
+        if (llmEngine) {
+            try {
+                const context = `The user is asking about the ${activeSpecificPlan.name} plan. Description: ${activeSpecificPlan.description}. Advantages: ${activeSpecificPlan.advantages.join(", ")}. Drawbacks: ${activeSpecificPlan.drawbacks.join(", ")}. Pricing: ${activeSpecificPlan.pricingInsights.join(" ")}. Compile a simple short response.`;
+                const prompt = `<|system|>\n${llmSystemPrompt}\n${context}</s>\n<|user|>\n${query}</s>\n<|assistant|>\n`;
+                
+                const output = await llmEngine(prompt, { max_new_tokens: 150, temperature: 0.5 });
+                const replyText = output[0].generated_text.split('<|assistant|>\n').pop().trim();
+                
+                setSpecificPlanChats(prev => ({ ...prev, [activeSpecificPlan.id]: [...prev[activeSpecificPlan.id], {role: "assistant", text: replyText}] }));
+            } catch (e) {
+                console.error(e);
+                setSpecificPlanChats(prev => ({ ...prev, [activeSpecificPlan.id]: [...prev[activeSpecificPlan.id], {role: "assistant", text: "AI error processing plan query."}] }));
+            }
+            setIsPlanChatLoading(false);
+        } else {
+            // Rule based fallback
+            let reply = "I am running on basic rules. If you initialize the Local Neural Network below, I can genuinely talk to you about this!";
+            const lower = cleanText(query);
+            if (lower.includes("price") || lower.includes("cost") || lower.includes("premium")) reply = `According to pricing insights: ${activeSpecificPlan.pricingInsights.join(" ")}`;
+            else if (lower.includes("limit") || lower.includes("drawback") || lower.includes("con") || lower.includes("risk")) reply = `Some drawbacks to consider: ${activeSpecificPlan.drawbacks.join(" ")}`;
+            else if (lower.includes("why") || lower.includes("good for me") || lower.includes("fit")) reply = `${activeSpecificPlan.name} is a ${activeSpecificPlan.type}. ${activeSpecificPlan.description}`;
+            else if (lower.includes("benefit") || lower.includes("pro") || lower.includes("advantage")) reply = `Advantages include: ${activeSpecificPlan.advantages.join(", ")}.`;
+            else if (lower.includes("cash value") || lower.includes("access") || lower.includes("loan")) reply = `Coverage details: ${activeSpecificPlan.coverageDetails.join(" ")}`;
+
+            setTimeout(() => {
+              setSpecificPlanChats(prev => ({ ...prev, [activeSpecificPlan.id]: [...prev[activeSpecificPlan.id], {role: "assistant", text: reply}] }));
+              setIsPlanChatLoading(false);
+            }, 600);
+        }
+      };
+
+      const initWebLLM = async () => {
+        if (llmEngine) return;
+        setLlmStatus("Connecting to Neural Net Cluster...");
+        try {
+          if (!window.__TRANSFORMERS__) {
+             let elapsed = 0;
+             await new Promise((res, rej) => { 
+               const idx = setInterval(()=>{ 
+                 if(window.__TRANSFORMERS__) { clearInterval(idx); res(); }
+                 elapsed += 500;
+                 if (elapsed > 15000) { clearInterval(idx); rej(new Error("Timeout: Library CDN took too long to respond.")); }
+               }, 500); 
+             });
+          }
+          const { pipeline } = window.__TRANSFORMERS__;
+          
+          setLlmStatus("Downloading ML Engine (May take 1-2 mins)...");
+          const generator = await pipeline('text-generation', 'Xenova/TinyLlama-1.1B-Chat-v1.0', {
+              progress_callback: (record) => {
+                  if (record.status === 'progress') setLlmStatus(`Downloading weights... ${Math.round(record.progress)}%`);
+              }
+          });
+          setLlmEngine(generator);
+          setLlmStatus("Online (Running Locally via Transformers.js)");
+          setAiMessages(p => [...p, { role: "assistant", text: "Transformers.js Engine successfully booted! I am now running TinyLlama strictly on your browser hardware. What can I help you with?" }]);
+        } catch(e) {
+          console.error(e);
+          setLlmStatus("Engine Error: " + e.message);
+        }
+      };
+
+      const handleEmotionalAIChat = async () => {
+        if (!aiInput.trim() || isAiLoading) return;
+        const msg = aiInput.trim();
+        setAiMessages(prev => [...prev, { role: "user", text: msg }]);
+        setAiInput("");
+        setIsAiLoading(true);
+        
+        if (llmEngine) {
+            try {
+                const prompt = `<|system|>\n${llmSystemPrompt}</s>\n<|user|>\n${msg}</s>\n<|assistant|>\n`;
+                const output = await llmEngine(prompt, { max_new_tokens: 150, temperature: 0.7 });
+                const replyText = output[0].generated_text.split('<|assistant|>\n').pop().trim();
+                setAiMessages(p => [...p, { role: "assistant", text: replyText }]);
+            } catch(e) {
+                console.error(e);
+                setAiMessages(p => [...p, { role: "assistant", text: "My neural network experienced an inference error." }]);
+            }
+            setIsAiLoading(false);
+        } else {
+            // Rule based fallback
+            setTimeout(() => {
+               let reply = "I'm right here. Insurance can be a heavy topic. If you click 'Initialize Local Neural Net' below, I can provide true responsive conversations!";
+               const lowerMsg = cleanText(msg);
+               if (/(confused|overwhelm|hard|difficult|nervous|scary|lost|dont know|help)/i.test(lowerMsg)) reply = "I completely understand. Insurance feeling overwhelming is incredibly normal!";
+               setAiMessages(p => [...p, { role: "assistant", text: reply }]);
+               setIsAiLoading(false);
+            }, 600);
+        }
+      };
+
+      const processEligibility = () => {
+         const ageNum = normalizeNumber(eligibilityAnswers.age);
+         if (!ageNum || ageNum < 18 || ageNum > 85) { setEligibilityResult({ status: "Declined", msg: "Out of Issue Age limits for this product. Must be between 18 and 85." }); return; }
+         if (eligibilityPlan?.id === 'vul' && eligibilityAnswers.incomeRisk.toLowerCase() === 'no') {
+             setEligibilityResult({ status: "Suitability Warning", msg: "Variable Life requires strict FINRA suitability, including stable income and market risk tolerance." }); return; 
+         }
+         if (eligibilityAnswers.health.toLowerCase() === 'yes') {
+             setEligibilityResult({ status: "Conditional", msg: "Additional underwriting required due to recent medical events. Standard rates may not apply." }); return;
+         }
+         if (eligibilityAnswers.nicotine.toLowerCase() === 'yes') {
+             setEligibilityResult({ status: "Eligible (Standard Tobacco)", msg: "You map to Standard Tobacco rates. Premiums will significantly escalate." }); return;
+         }
+         setEligibilityResult({ status: "Highly Eligible", msg: "You meet all preliminary optimal underwriting requirements!" });
+      };
+
+      const handleLoginSuccess = (e) => {
+        e.preventDefault();
+        setActiveTab("start-app");
+      };
+
+      const jumpToPlanChat = (plan) => { setActiveTab("advisor"); setAdvisorMode("planchat"); setActiveSpecificPlan(plan); setSelectedPlanDetails(null); };
+
+      return (
+        <div className="min-h-screen pb-10 flex flex-col">
+          {/* Header */}
+          <div className="gradient-header text-white py-4 px-8 sticky top-0 z-30 shadow flex justify-between items-center fast-glassmorphism border-none">
+            <div className="flex items-center gap-3 cursor-pointer" onClick={() => setActiveTab("plans")}>
+              <div className="bg-white/20 p-2 rounded-xl"><IconShield /></div>
+              <div>
+                <p className="text-2xl italic font-serif tracking-tight">EasyInsure</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="max-w-7xl mx-auto px-6 py-8 animate-[popIn_0.2s_ease] w-full flex-1">
+            
+            {/* ONLY SHOW TABS IF NOT IN LOGIN OR START-APP */}
+            {['plans', 'advisor'].includes(activeTab) && (
+              <div className="flex bg-white w-fit mb-8 shadow-sm rounded-xl overflow-hidden border border-slate-200">
+                <button onClick={() => setActiveTab("plans")} className={`px-8 py-4 font-bold tracking-wider uppercase text-sm ${activeTab === 'plans' ? 'bg-[#00856A] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>Explore Plans</button>
+                <button onClick={() => { setActiveTab("advisor"); setAdvisorMode("intake"); }} className={`px-8 py-4 font-bold tracking-wider uppercase text-sm ${activeTab === 'advisor' ? 'bg-[#00856A] text-white' : 'text-slate-500 hover:bg-slate-50'}`}>AI Plan Advisor</button>
+              </div>
+            )}
+
+            {/* TAB: EXPLORE PLANS */}
+            {activeTab === "plans" && (
+              <div className="space-y-10">
+                <div className="bg-white rounded-2xl fast-glassmorphism shadow-md p-10 flex justify-between flex-wrap gap-8 items-center border border-slate-200">
+                  <div className="max-w-2xl space-y-4 relative z-10">
+                    <span className="uppercase tracking-widest font-bold text-xs bg-[#00856A]/10 text-[#00856A] px-4 py-2 rounded-full">Life insurance made easier</span>
+                    <h1 className="text-4xl font-serif italic text-slate-800 leading-tight">Guided protection choices for every stage of life</h1>
+                    <p className="text-lg text-slate-600">Explore life insurance options in clear language and get guided help specifically tailored to your goals.</p>
+                    <div className="pt-2 flex gap-4">
+                      <button onClick={()=> { if(compareSelection.length > 0) setCompareModalOpen(true); else alert("Please click '+ Compare' on the cards below to build a list."); }} className={`flex items-center gap-2 px-6 py-3 rounded-full font-bold shadow transition-all ${compareSelection.length > 0 ? "bg-[#00856A] text-white hover:bg-[#006B54]" : "bg-slate-300 text-slate-500 cursor-not-allowed"}`}>
+                        <IconScale/> Compare Plans ({compareSelection.length})
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <h2 className="text-3xl font-serif italic text-slate-800 mb-6 px-2">Available Policies</h2>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    {plansData.map(plan => (
+                      <div key={plan.id} className="bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col overflow-hidden hover:shadow-lg transition-all relative">
+                        <div className="p-6 border-b border-slate-100 bg-slate-50/50">
+                          <div className="flex justify-between items-start gap-4">
+                             <h3 className="text-2xl font-bold text-slate-800 tracking-tight">{plan.name}</h3>
+                             <button onClick={()=> setCompareSelection(prev => prev.includes(plan.id) ? prev.filter(id => id !== plan.id) : [...prev, plan.id])} className={`whitespace-nowrap px-3 py-1 rounded-full text-xs font-bold border transition-colors ${compareSelection.includes(plan.id) ? 'bg-[#00856A] text-white border-[#00856A]' : 'bg-white text-slate-500 border-slate-300 hover:bg-slate-50'}`}>
+                               {compareSelection.includes(plan.id) ? '✓ Added' : '+ Compare'}
+                             </button>
+                          </div>
+                          <p className="text-sm text-slate-500 mt-2 leading-relaxed">{plan.description}</p>
+                        </div>
+                        <div className="p-6 flex-1 flex flex-col space-y-5">
+                          <div className="grid grid-cols-2 gap-3 text-sm">
+                            <div className="bg-slate-50 border border-slate-100 p-4 rounded-xl"><p className="text-slate-400 font-semibold mb-1">Coverage</p><p className="font-bold text-slate-700">{plan.coverage}</p></div>
+                            <div className="bg-slate-50 border border-slate-100 p-4 rounded-xl"><p className="text-slate-400 font-semibold mb-1">Style</p><p className="font-bold text-[#00856A] truncate">{plan.type.split(" ")[0]}</p></div>
+                          </div>
+                          <div className="flex-1">
+                            <p className="text-sm font-bold text-slate-700 mb-4 uppercase tracking-wider">Top Highlights</p>
+                            <ul className="space-y-4 text-sm text-slate-600">{plan.benefits.slice(0,3).map((b,i)=> <li key={i} className="flex gap-3 leading-snug"><IconCheck/> {b}</li>)}</ul>
+                          </div>
+                          <div className="flex flex-col gap-3 mt-auto pt-5 border-t border-slate-100">
+                            <button onClick={()=> setSelectedPlanDetails(plan)} className="w-full bg-slate-100 text-slate-800 rounded-xl py-3 font-bold uppercase text-xs tracking-wider hover:bg-slate-200">Details</button>
+                            <div className="flex gap-2">
+                               <button onClick={()=> jumpToPlanChat(plan)} className="flex-1 bg-[#00856A] text-white rounded-xl py-3 font-bold uppercase text-xs tracking-wider shadow hover:bg-[#006B54]">Ask AI</button>
+                               <button onClick={()=> { setEligibilityPlan(plan); setEligibilityWizardOpen(true); setEligibilityStep(0); setEligibilityAnswers({age:"",health:"",nicotine:"",incomeRisk:""}); setEligibilityResult(null); }} className="flex-1 border-2 border-[#F5A623] text-[#F5A623] rounded-xl py-3 font-bold uppercase text-xs tracking-wider hover:bg-[#F5A623] hover:text-white transition-colors">Eligibility</button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB: ADVISOR */}
+            {activeTab === "advisor" && (
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {advisorMode === "intake" && (
+                  <>
+                  <div className="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col h-[700px] overflow-hidden">
+                    <div className="p-5 border-b border-slate-100 flex items-center gap-3 bg-slate-50">
+                      <div className="bg-[#00856A]/10 p-2 rounded-xl text-[#00856A]"><IconBot/></div> 
+                      <span className="font-serif italic font-bold text-slate-800 text-2xl">AI Plan Advisor Intake</span>
+                    </div>
+                    <div className="flex-1 p-6 overflow-y-auto space-y-6 bg-[#FCFDFD]" ref={intakeScrollRef}>
+                      {intakeMessages.map((msg, i) => (
+                        <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                          <div className={`max-w-[75%] rounded-2xl px-6 py-4 text-[15px] leading-relaxed shadow-sm ${msg.role === 'user' ? 'bg-[#00856A] text-white rounded-br-none' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-none'}`}>
+                            {msg.text}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="p-5 border-t border-slate-100 bg-white">
+                      {!showRecommendation && currentStep < advisorQuestions.length && (
+                        <div className="bg-[#8DC63F]/10 text-[#006B54] p-3 rounded-xl text-sm mb-4 border border-[#8DC63F]/20 flex gap-2"><IconSparkles/> {advisorQuestions[currentStep].helper}</div>
+                      )}
+                      <div className="flex gap-3">
+                        <input 
+                          type="text" 
+                          className="flex-1 border border-slate-300 rounded-xl px-5 py-4 outline-none focus:border-[#00856A] focus:ring-2 focus:ring-[#00856A]/20 transition-all font-medium"
+                          placeholder={showRecommendation ? "Review your plan on the right ->" : advisorQuestions[Math.min(currentStep, 4)]?.placeholder}
+                          value={intakeInput} onChange={e => setIntakeInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && !showRecommendation && handleIntakeNext()} disabled={showRecommendation}
+                        />
+                        <button onClick={handleIntakeNext} disabled={showRecommendation} className="bg-[#00856A] text-white px-8 rounded-xl hover:bg-[#006B54] disabled:opacity-50"><IconSend/></button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-6">
+                    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-8 relative overflow-hidden">
+                      <h3 className="font-serif italic font-bold text-2xl border-b border-slate-100 pb-4 mb-6">Your Summary</h3>
+                      <div className="mb-6">
+                        <div className="flex justify-between text-sm mb-2 text-slate-500 font-semibold"><span>Intake Progress</span><span>{Math.round(progress)}%</span></div>
+                        <div className="h-2 bg-slate-100 rounded-full overflow-hidden"><div className="h-full bg-[#00856A] transition-all duration-500" style={{width: `${progress}%`}}></div></div>
+                      </div>
+                      <div className="space-y-4 text-base">
+                        <div className="flex justify-between"><span className="text-slate-500">Age</span><span className="font-bold text-slate-800">{answers.age || "—"}</span></div>
+                        <div className="flex justify-between"><span className="text-slate-500">Protecting</span><span className="font-bold text-slate-800">{answers.familyStatus || "—"}</span></div>
+                        <div className="flex justify-between"><span className="text-slate-500">Priority</span><span className="font-bold text-slate-800">{answers.priority || "—"}</span></div>
+                      </div>
+                    </div>
+                    {showRecommendation && (
+                      <div className="bg-gradient-to-br from-[#00856A] to-[#006B54] text-white rounded-2xl shadow-lg p-6 animate-[slideIn_0.4s_ease]">
+                        <div className="flex items-center gap-2 mb-4 bg-white/20 w-fit px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider"><IconSparkles/> Analyzed Recommendation</div>
+                        <h4 className="text-2xl font-serif italic mb-2">{recommendation.name}</h4>
+                        <p className="text-sm opacity-90 leading-relaxed mb-5">{recommendation.description}</p>
+                        <div className="flex flex-col sm:flex-row gap-3 mt-4">
+                          <button onClick={()=> jumpToPlanChat(recommendation)} className="flex-1 bg-white text-[#00856A] font-bold py-4 rounded-xl hover:bg-slate-100 uppercase text-xs tracking-wider">Tap to Chat</button>
+                          <button onClick={()=> setActiveTab("login")} className="flex-1 bg-[#F5A623] text-white shadow-md font-bold py-4 rounded-xl hover:bg-[#e09419] uppercase text-xs tracking-wider transition-colors">Apply Now</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  </>
+                )}
+
+                {advisorMode === "planchat" && activeSpecificPlan && (
+                  <div className="lg:col-span-3 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col h-[700px] overflow-hidden">
+                    <div className="bg-[#4A4F54] p-5 flex items-center justify-between text-white border-none">
+                      <div className="flex items-center gap-4">
+                         <div className="bg-white/10 p-2 rounded-xl"><IconBot/></div>
+                         <div>
+                           <div className="font-serif italic font-bold text-xl">LLM Plan Assistant</div>
+                           <div className="text-xs text-[#8DC63F] font-bold uppercase tracking-widest mt-1">{activeSpecificPlan.name}</div>
+                         </div>
+                      </div>
+                      <button onClick={()=> {setActiveTab("advisor"); setAdvisorMode("intake");}} className="bg-white/20 px-5 py-2 rounded-lg text-xs font-bold hover:bg-white/30 uppercase tracking-wider">Return to Intake</button>
+                    </div>
+                    <div className="flex-1 flex">
+                       <div className="w-1/3 border-r border-slate-200 p-6 bg-slate-50 overflow-y-auto hidden md:block space-y-6">
+                         <h4 className="font-bold text-slate-800 text-lg uppercase tracking-wider">Specs at a Glance</h4>
+                         <div className="space-y-4">
+                            <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+                              <p className="text-xs text-slate-500 font-bold uppercase tracking-wider mb-2">Policy Type</p>
+                              <p className="text-sm text-slate-800 font-medium">{activeSpecificPlan.type}</p>
+                            </div>
+                         </div>
+                         <div className="mt-8 flex flex-col gap-3">
+                           <button onClick={()=> setSelectedPlanDetails(activeSpecificPlan)} className="w-full border-2 border-[#00856A] text-[#00856A] font-bold py-3 rounded-xl hover:bg-[#00856A]/10 uppercase text-xs tracking-wider transition-colors">View Deep Details</button>
+                           <button onClick={()=> setActiveTab("login")} className="w-full bg-[#F5A623] text-white font-bold shadow-md py-3 rounded-xl hover:bg-[#e09419] uppercase text-xs tracking-wider transition-colors">Continue to Application</button>
+                         </div>
+                       </div>
+                       
+                       <div className="flex-1 flex flex-col relative w-2/3">
+                         <div className="flex-1 p-6 overflow-y-auto space-y-6" ref={planChatScrollRef}>
+                            {specificPlanChats[activeSpecificPlan.id].map((msg, i) => (
+                              <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                                <div className={`max-w-[85%] rounded-2xl px-5 py-3 text-[15px] leading-relaxed shadow-sm ${msg.role === 'user' ? 'bg-[#4A4F54] text-white rounded-br-none' : 'bg-[#e0e7e4]/40 border border-[#b2c8bf] text-slate-800 rounded-bl-none'}`}>
+                                  {msg.text}
+                                </div>
+                              </div>
+                            ))}
+                            {isPlanChatLoading && (
+                              <div className="flex justify-start">
+                                <div className="bg-[#e0e7e4]/40 border border-[#b2c8bf] text-slate-500 rounded-2xl rounded-bl-none px-5 py-3 shadow-sm flex items-center gap-2">
+                                  <span className="animate-pulse">●</span><span className="animate-pulse delay-100">●</span><span className="animate-pulse delay-200">●</span>
+                                </div>
+                              </div>
+                            )}
+                         </div>
+                         <div className="p-5 border-t border-slate-100 bg-white">
+                           <div className="flex flex-wrap gap-2 mb-3">
+                             <button onClick={() => handlePlanChatSubmit("What is the price?")} disabled={isPlanChatLoading} className="bg-slate-100 text-slate-600 text-xs px-4 py-2 rounded-full border border-slate-200 hover:bg-[#00856A] hover:text-white font-semibold">❓ What is the price?</button>
+                             <button onClick={() => handlePlanChatSubmit("What are the limits?")} disabled={isPlanChatLoading} className="bg-slate-100 text-slate-600 text-xs px-4 py-2 rounded-full border border-slate-200 hover:bg-[#00856A] hover:text-white font-semibold">⚠️ Limitations?</button>
+                           </div>
+                           <div className="flex gap-2">
+                             <input type="text" className="flex-1 border border-slate-300 rounded-xl px-5 py-3 outline-none focus:border-[#00856A]" placeholder={`Ask the LLM about ${activeSpecificPlan.id.toUpperCase()}...`} value={planChatInput} onChange={e => setPlanChatInput(e.target.value)} onKeyDown={e => e.key === 'Enter' && handlePlanChatSubmit()} disabled={isPlanChatLoading} />
+                             <button onClick={()=>handlePlanChatSubmit()} disabled={isPlanChatLoading} className="bg-[#4A4F54] text-white px-6 rounded-xl hover:bg-slate-700 disabled:opacity-50"><IconSend/></button>
+                           </div>
+                         </div>
+                       </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB: LOGIN PAGE */}
+            {activeTab === "login" && (
+              <div className="max-w-md mx-auto mt-20 bg-white rounded-2xl shadow-xl border border-slate-100 overflow-hidden relative fast-glassmorphism">
+                <div className="bg-[#00856A] p-8 text-center text-white relative">
+                  <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4"><IconShield/></div>
+                  <h2 className="text-3xl font-serif italic">Welcome Back</h2>
+                  <p className="opacity-80 text-sm mt-1">Log in to continue your application</p>
+                </div>
+                <div className="p-8 space-y-6">
+                  <form onSubmit={handleLoginSuccess} className="space-y-4">
+                    <div><label className="text-sm font-bold text-slate-600">Email Address</label><input type="email" required className="w-full border border-slate-300 rounded-xl px-4 py-3 mt-1 outline-none focus:border-[#00856A]" placeholder="you@example.com"/></div>
+                    <div><label className="text-sm font-bold text-slate-600">Password</label><input type="password" required className="w-full border border-slate-300 rounded-xl px-4 py-3 mt-1 outline-none focus:border-[#00856A]" placeholder="••••••••"/></div>
+                    <button type="submit" className="w-full bg-[#00856A] text-white rounded-xl py-4 font-bold uppercase text-xs tracking-widest shadow-md hover:bg-[#006B54]">Log In securely</button>
+                  </form>
+                  <div className="flex items-center gap-4"><div className="flex-1 h-px bg-slate-200"></div><span className="text-xs text-slate-400 font-bold uppercase">Or continue with</span><div className="flex-1 h-px bg-slate-200"></div></div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <button onClick={handleLoginSuccess} className="flex justify-center items-center gap-2 border border-slate-300 rounded-xl py-3 hover:bg-slate-50"><IconGoogle/> <span className="font-bold text-slate-700 text-sm">Google</span></button>
+                    <button onClick={handleLoginSuccess} className="flex justify-center items-center gap-2 border border-slate-300 rounded-xl py-3 hover:bg-slate-50"><IconApple/> <span className="font-bold text-slate-700 text-sm">Apple</span></button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB: START APPLICATION */}
+            {activeTab === "start-app" && (
+              <div className="max-w-4xl mx-auto mt-10">
+                <div className="text-center mb-12">
+                  <span className="bg-[#00856A]/10 text-[#00856A] px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-widest">Application Phase</span>
+                  <h1 className="text-4xl font-serif italic text-slate-800 mt-4 leading-tight">How would you like to apply?</h1>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+                  <div className="bg-white rounded-2xl p-8 border border-[#00856A]/20 shadow-lg hover:shadow-xl transition-shadow cursor-pointer text-center flex flex-col items-center">
+                    <div className="w-20 h-20 bg-gradient-to-br from-[#00856A] to-[#006B54] rounded-full flex items-center justify-center text-white mb-5 shadow-lg"><IconSparkles /></div>
+                    <h3 className="text-2xl font-serif italic text-slate-800 mb-3">Fill with AI</h3>
+                    <p className="text-slate-500 mb-6 leading-relaxed">Let our empathetic AI guide you step-by-step through the application conversationally.</p>
+                    <button className="mt-auto w-full bg-[#00856A] text-white py-3 rounded-xl font-bold uppercase tracking-wide">Select AI Intake</button>
+                  </div>
+                  <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow hover:shadow-md transition-shadow cursor-pointer text-center flex flex-col items-center">
+                    <div className="w-20 h-20 bg-slate-100 rounded-full flex items-center justify-center text-slate-600 border border-slate-200 mb-5"><IconPen /></div>
+                    <h3 className="text-2xl font-serif italic text-slate-800 mb-3">Fill Manually</h3>
+                    <p className="text-slate-500 mb-6 leading-relaxed">Prefer to do it yourself? Fill out standard robust digital forms securely on your own time.</p>
+                    <button className="mt-auto w-full bg-slate-100 text-slate-700 py-3 rounded-xl font-bold uppercase tracking-wide border border-slate-200 hover:bg-slate-200">Select Manual Forms</button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Details Modal */}
+          {selectedPlanDetails && (
+            <div className="sheet-overlay" onClick={()=> setSelectedPlanDetails(null)}>
+              <div className="sheet-content shadow-2xl relative" onClick={e=> e.stopPropagation()}>
+                <div className="flex justify-between items-start mb-6 border-b border-slate-200 pb-5">
+                  <div>
+                    <span className="text-[#00856A] font-bold text-xs tracking-widest uppercase mb-1 block">Full Blueprint</span>
+                    <h2 className="text-3xl font-bold text-slate-800 mb-2">{selectedPlanDetails.name}</h2>
+                  </div>
+                  <button onClick={()=> setSelectedPlanDetails(null)} className="p-2 bg-slate-100 rounded-full hover:bg-slate-200 text-slate-500"><IconX/></button>
+                </div>
+                <div className="space-y-8">
+                  <div>
+                    <h3 className="font-bold text-xl mb-4 text-slate-800 border-b pb-2">Things to Know (in simple terms)</h3>
+                    <ul className="space-y-3">
+                      {selectedPlanDetails.details.map((item, index) => (
+                        <li key={index} className="flex gap-3 text-slate-700 items-start">
+                          <div><IconArrowRight/></div>
+                          <span className="leading-snug">{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div><h3 className="font-bold text-xl mb-3 text-[#21343d] border-b pb-2">Advantages & Benefits</h3><ul className="space-y-3">{selectedPlanDetails.advantages.map((b,i) => <li key={i} className="flex gap-3 text-slate-700 items-start"><div><IconCheck/></div> <span>{b}</span></li>)}</ul></div>
+                  <div><h3 className="font-bold text-xl mb-3 text-[#21343d] border-b pb-2">Drawbacks</h3><ul className="space-y-3">{selectedPlanDetails.drawbacks.map((b,i) => <li key={i} className="flex gap-3 text-slate-700 items-start"><div><svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 text-red-500"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12"></path></svg></div> <span>{b}</span></li>)}</ul></div>
+                  <div><h3 className="font-bold text-xl mb-3 text-[#21343d] border-b pb-2">Pricing & Coverage</h3>
+                      <p className="text-sm text-[#21343d] mb-2 font-bold tracking-wide">Pricing Insights:</p>
+                      <ul className="space-y-2 pl-4 list-disc text-slate-700 mb-4">{selectedPlanDetails.pricingInsights.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                      <p className="text-sm text-[#21343d] mb-2 font-bold tracking-wide">Coverage Details:</p>
+                      <ul className="space-y-2 pl-4 list-disc text-slate-700">{selectedPlanDetails.coverageDetails.map((item, i) => <li key={i}>{item}</li>)}</ul>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 mt-8">
+                    <button onClick={() => { setSelectedPlanDetails(null); jumpToPlanChat(selectedPlanDetails); }} className="col-span-2 bg-white text-[#00856A] border-2 border-[#00856A] py-4 rounded-xl font-bold tracking-widest uppercase hover:bg-[#00856A] hover:text-white transition-colors">Chat About This Plan</button>
+                    <button onClick={() => { setSelectedPlanDetails(null); setActiveTab("login"); }} className="col-span-2 bg-[#F5A623] text-white shadow py-4 rounded-xl font-bold tracking-widest uppercase hover:bg-[#e09419] transition-colors">Continue to Application</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Eligibility Checker Modal */}
+          {eligibilityWizardOpen && eligibilityPlan && (
+            <div className="modal-overlay" onClick={()=> setEligibilityWizardOpen(false)}>
+              <div className="bg-white rounded-3xl shadow-2xl p-8 max-w-md w-full relative mx-4 animate-[popIn_0.2s_ease]" onClick={e=>e.stopPropagation()}>
+                <button onClick={()=> setEligibilityWizardOpen(false)} className="absolute top-6 right-6 text-slate-400 hover:text-slate-800"><IconX/></button>
+                <div className="mb-6 border-b border-slate-100 pb-4">
+                  <p className="text-[#00856A] font-bold uppercase tracking-widest text-xs mb-1">PQL Underwriting</p>
+                  <h3 className="text-2xl font-serif italic text-slate-800">Check Eligibility</h3>
+                  <p className="text-slate-500 text-sm mt-1">For: {eligibilityPlan.name}</p>
+                </div>
+                
+                {!eligibilityResult ? (
+                  <div className="space-y-4">
+                    {eligibilityStep === 0 && (<div><label className="font-bold text-slate-700 block mb-2">What is your current age?</label><input type="number" onChange={e=> setEligibilityAnswers({...eligibilityAnswers, age: e.target.value})} value={eligibilityAnswers.age} className="w-full border-2 border-slate-200 rounded-xl p-3 outline-none focus:border-[#00856A]" placeholder="E.g. 35"/></div>)}
+                    {eligibilityStep === 1 && (<div><label className="font-bold text-slate-700 block mb-2">Have you had any major health issues in the past 5 years (e.g. cancer, heart disease)?</label><div className="flex gap-4"><button className={`flex-1 py-3 font-bold rounded-xl border-2 ${eligibilityAnswers.health==='yes'?'border-[#F5A623] bg-[#F5A623]/10 text-[#F5A623]':'border-slate-200 hover:bg-slate-50'}`} onClick={()=>setEligibilityAnswers({...eligibilityAnswers, health:'yes'})}>Yes</button><button className={`flex-1 py-3 font-bold rounded-xl border-2 ${eligibilityAnswers.health==='no'?'border-[#00856A] bg-[#00856A]/10 text-[#00856A]':'border-slate-200 hover:bg-slate-50'}`} onClick={()=>setEligibilityAnswers({...eligibilityAnswers, health:'no'})}>No</button></div></div>)}
+                    {eligibilityStep === 2 && (<div><label className="font-bold text-slate-700 block mb-2">Have you used tobacco or nicotine products in the past 12 months?</label><div className="flex gap-4"><button className={`flex-1 py-3 font-bold rounded-xl border-2 ${eligibilityAnswers.nicotine==='yes'?'border-[#F5A623] bg-[#F5A623]/10 text-[#F5A623]':'border-slate-200 hover:bg-slate-50'}`} onClick={()=>setEligibilityAnswers({...eligibilityAnswers, nicotine:'yes'})}>Yes</button><button className={`flex-1 py-3 font-bold rounded-xl border-2 ${eligibilityAnswers.nicotine==='no'?'border-[#00856A] bg-[#00856A]/10 text-[#00856A]':'border-slate-200 hover:bg-slate-50'}`} onClick={()=>setEligibilityAnswers({...eligibilityAnswers, nicotine:'no'})}>No</button></div></div>)}
+                    {eligibilityStep === 3 && (<div><label className="font-bold text-slate-700 block mb-2">Is your annual household income above $75k, and are you comfortable with potential market losses replacing your cash value?</label><div className="flex gap-4"><button className={`flex-1 py-3 font-bold rounded-xl border-2 ${eligibilityAnswers.incomeRisk==='yes'?'border-[#00856A] bg-[#00856A]/10 text-[#00856A]':'border-slate-200 hover:bg-slate-50'}`} onClick={()=>setEligibilityAnswers({...eligibilityAnswers, incomeRisk:'yes'})}>Yes</button><button className={`flex-1 py-3 font-bold rounded-xl border-2 ${eligibilityAnswers.incomeRisk==='no'?'border-[#F5A623] bg-[#F5A623]/10 text-[#F5A623]':'border-slate-200 hover:bg-slate-50'}`} onClick={()=>setEligibilityAnswers({...eligibilityAnswers, incomeRisk:'no'})}>No</button></div></div>)}
+
+                    <div className="mt-8 flex gap-4 pt-4 border-t border-slate-100">
+                      {eligibilityStep > 0 && <button onClick={()=> setEligibilityStep(p=>p-1)} className="flex-1 bg-slate-100 text-slate-600 font-bold py-3 rounded-xl uppercase tracking-wider text-xs">Back</button>}
+                      {eligibilityStep < 3 ? (
+                        <button onClick={()=> setEligibilityStep(p=>p+1)} className="flex-1 bg-[#00856A] text-white font-bold py-3 rounded-xl shadow uppercase tracking-wider text-xs hover:bg-[#006B54]">Next</button>
+                      ) : (
+                        <button onClick={processEligibility} className="flex-[2] bg-[#F5A623] text-white font-bold py-3 rounded-xl shadow uppercase tracking-wider text-xs hover:bg-orange-500">View Results</button>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-center py-6">
+                    <div className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 ${eligibilityResult.status.includes('Eligible') ? 'bg-green-100 text-green-600' : eligibilityResult.status.includes('Decline') ? 'bg-red-100 text-red-600' : 'bg-orange-100 text-orange-600'}`}>
+                      {eligibilityResult.status.includes('Eligible') ? <svg className="w-10 h-10" fill="none" stroke="currentColor" strokeWidth="3" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7"></path></svg> : <IconShield/>}
+                    </div>
+                    <h3 className="text-2xl font-bold text-slate-800 mb-2">{eligibilityResult.status}</h3>
+                    <p className="text-slate-600 leading-relaxed mb-8">{eligibilityResult.msg}</p>
+                    <button onClick={()=> {setEligibilityWizardOpen(false); setActiveTab("login");}} className="w-full bg-[#00856A] text-white font-bold py-4 rounded-xl shadow uppercase tracking-widest text-xs hover:bg-[#006B54]">Continue Application</button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Compare Modal */}
+          {compareModalOpen && (
+            <div className="modal-overlay" onClick={()=> setCompareModalOpen(false)}>
+              <div className="modal-content overflow-x-auto shadow-2xl relative bg-slate-50" onClick={e=> e.stopPropagation()}>
+                <div className="flex justify-between items-center mb-6 border-b border-slate-200 pb-5 sticky left-0 right-0">
+                  <h2 className="text-3xl font-bold text-slate-800 font-serif italic text-left">Plan Comparison</h2>
+                  <button onClick={()=> setCompareModalOpen(false)} className="p-3 bg-slate-200 rounded-full hover:bg-slate-300 text-slate-600"><IconX/></button>
+                </div>
+                <div className="flex gap-6 pb-4">
+                  {compareSelection.length === 0 && <p className="text-slate-500">No plans selected for comparison.</p>}
+                  {compareSelection.map(id => {
+                    const plan = plansData.find(p => p.id === id);
+                    return (
+                      <div key={id} className="min-w-[320px] flex-1 bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col">
+                        <h4 className="font-bold font-serif italic text-2xl mb-4 text-slate-800">{plan.name}</h4>
+                        <div className="space-y-4 flex-1">
+                          <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                            <p className="text-xs text-slate-500 uppercase font-bold tracking-wider mb-1">Policy Type</p>
+                            <p className="text-sm font-bold text-[#00856A]">{plan.type}</p>
+                          </div>
+                          <div className="bg-slate-50 p-4 rounded-xl border border-slate-100">
+                            <p className="text-xs text-slate-500 uppercase font-bold tracking-wider mb-1">Standard Premium</p>
+                            <p className="text-sm font-bold text-slate-800">{plan.premium}</p>
+                          </div>
+                          <div><p className="text-xs text-slate-500 uppercase font-bold tracking-wider mb-2 mt-2">Advantages</p><ul className="space-y-2">{plan.advantages.map((a,i)=><li key={i} className="text-sm text-slate-700 flex gap-2"><IconCheck/> <span className="leading-snug">{a}</span></li>)}</ul></div>
+                          <div><p className="text-xs text-slate-500 uppercase font-bold tracking-wider mb-2 mt-4 text-orange-500">Drawbacks</p><ul className="space-y-2">{plan.drawbacks.map((d,i)=><li key={i} className="text-sm text-slate-700 flex gap-2"><span className="text-red-500 mt-0.5">✕</span> <span className="leading-snug">{d}</span></li>)}</ul></div>
+                        </div>
+                        <div className="mt-8 pt-4 border-t border-slate-100 flex gap-2">
+                           <button onClick={()=> {setCompareModalOpen(false); setSelectedPlanDetails(plan);}} className="flex-[2] border-2 border-slate-200 text-slate-600 font-bold py-3 rounded-xl uppercase tracking-wider text-xs hover:bg-slate-50">Deep Details</button>
+                           <button onClick={()=> {setCompareModalOpen(false); jumpToPlanChat(plan);}} className="flex-[3] bg-[#00856A] text-white shadow font-bold py-3 rounded-xl uppercase tracking-wider text-xs hover:bg-[#006B54]">Ask AI</button>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Emotional Floating AI Companion */}
+          {!['login', 'start-app'].includes(activeTab) && (
+            <div className="fixed bottom-8 right-8 z-50 flex flex-col items-end group">
+              {aiOpen ? (
+                <div className="w-[400px] bg-white rounded-3xl shadow-2xl border border-slate-200 flex flex-col mb-4 overflow-hidden">
+                  <div className="bg-gradient-to-r from-[#00856A] to-[#006B54] text-white p-5 flex flex-col border-none relative overflow-hidden">
+                    <div className="flex justify-between items-center">
+                       <span className="font-serif italic text-xl font-bold flex items-center gap-3 relative z-10"><div className="bg-white/20 p-2 rounded-xl"><IconBot/></div> AI Companion</span>
+                       <button onClick={()=> setAiOpen(false)} className="hover:text-[#F5A623] relative z-10"><IconX/></button>
+                    </div>
+                    {!llmEngine && (
+                        <button onClick={initWebLLM} className="w-full bg-white text-[#00856A] text-xs font-bold py-3 rounded-xl shadow mt-4 hover:bg-slate-100 uppercase tracking-widest transition-transform">Initialize Neural Net</button>
+                    )}
+                    <span className="text-xs font-semibold text-white/80 mt-3 truncate block">Status: {llmStatus}</span>
+                  </div>
+                  <div className="h-72 p-6 overflow-y-auto space-y-5 bg-[#FCFDFD]" ref={aiChatScrollRef}>
+                    {aiMessages.map((msg, i) => (
+                      <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                        <div className={`max-w-[85%] rounded-2xl px-5 py-3.5 text-[15px] leading-relaxed shadow-sm ${msg.role === 'user' ? 'bg-[#4A4F54] text-white rounded-br-none' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-none'}`}>{msg.text}</div>
+                      </div>
+                    ))}
+                    {isAiLoading && (
+                      <div className="flex justify-start">
+                        <div className="bg-white border border-slate-200 text-slate-500 rounded-2xl rounded-bl-none px-5 py-3 shadow-sm flex items-center gap-2">
+                          <span className="animate-pulse">●</span><span className="animate-pulse delay-100">●</span><span className="animate-pulse delay-200">●</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  <div className="p-4 border-t border-slate-100 bg-white">
+                     <div className="flex gap-2">
+                      <input type="text" className="flex-1 border border-slate-200 rounded-xl px-4 py-3 outline-none focus:border-[#00856A]" placeholder="Ask the LLM anything..." value={aiInput} onChange={e=> setAiInput(e.target.value)} onKeyDown={e=> e.key === 'Enter' && handleEmotionalAIChat()} disabled={isAiLoading} />
+                      <button className="bg-[#00856A] text-white px-5 rounded-xl shadow hover:bg-[#006B54] disabled:opacity-50" onClick={handleEmotionalAIChat} disabled={isAiLoading}><IconSend/></button>
+                     </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="relative" onMouseEnter={()=>setAiHovered(true)} onMouseLeave={()=>setAiHovered(false)}>
+                  <div className="absolute bottom-full right-0 mb-4 bg-white text-slate-800 px-5 py-3 rounded-2xl shadow-lg font-bold text-sm border border-slate-100 flex items-center gap-2 whitespace-nowrap animate-[slideIn_0.3s_ease] origin-bottom-right">
+                    <span className="text-[#00856A]"><IconSparkles/></span> Ask AI for help!
+                    <div className="absolute -bottom-2 right-6 w-4 h-4 bg-white border-b border-r border-slate-100 transform rotate-45"></div>
+                  </div>
+                  <button className="w-16 h-16 bg-gradient-to-br from-[#00856A] to-[#006B54] text-white rounded-full shadow-xl flex items-center justify-center hover:scale-105 transform transition-all" style={{animation: 'pulseSoft 2.5s infinite'}} onClick={()=> {setAiOpen(true); setAiHovered(false);}}>
+                    <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="w-8 h-8"><path strokeLinecap="round" strokeLinejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>

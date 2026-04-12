@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Life Insurance AI Assistant</title>
+
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- Babel standalone for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        :root {
+            --primary-green: #00856A;
+            --dark-green: #006B54;
+            --lime: #8DC63F;
+            --header-color: #4A4F54;
+            --text-color: #333333;
+            --cta-gold: #F5A623;
+            
+            --bg-light: #F9FAFB;
+            --bg-white: #FFFFFF;
+            --border-color: #E5E7EB;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Open Sans', 'Helvetica Neue', sans-serif;
+            color: var(--text-color);
+            background-color: var(--bg-light);
+            line-height: 1.6;
+        }
+
+        h1, h2, h3, h4, h5, h6 {
+            font-family: Georgia, serif;
+            font-style: italic;
+            color: var(--header-color);
+        }
+
+        /* Helper Classes */
+        .flex { display: flex; }
+        .flex-col { flex-direction: column; }
+        .items-center { align-items: center; }
+        .justify-between { justify-content: space-between; }
+        .justify-center { justify-content: center; }
+        .gap-4 { gap: 1rem; }
+        .gap-2 { gap: 0.5rem; }
+        .p-4 { padding: 1rem; }
+        .p-6 { padding: 1.5rem; }
+        .w-full { width: 100%; }
+        .h-full { height: 100%; }
+        .shadow { box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .rounded { border-radius: 8px; }
+        .text-center { text-align: center; }
+        .font-bold { font-weight: bold; }
+
+        /* Buttons */
+        .btn {
+            padding: 0.75rem 1.5rem;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s ease;
+            font-family: inherit;
+        }
+        .btn-primary {
+            background-color: var(--primary-green);
+            color: white;
+        }
+        .btn-primary:hover {
+            background-color: var(--dark-green);
+        }
+        .btn-gold {
+            background-color: var(--cta-gold);
+            color: white;
+        }
+        .btn-gold:hover {
+            background-color: #d99320;
+        }
+        .btn-outline {
+            background-color: transparent;
+            border: 2px solid var(--primary-green);
+            color: var(--primary-green);
+        }
+        .btn-outline:hover {
+            background-color: var(--primary-green);
+            color: white;
+        }
+
+        /* Layout */
+        .header {
+            background: linear-gradient(135deg, var(--lime) 0%, var(--primary-green) 50%, var(--dark-green) 100%);
+            padding: 2rem;
+            color: white;
+            text-align: center;
+        }
+        .header h1 {
+            color: white;
+            margin-bottom: 0.5rem;
+            font-size: 2.5rem;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex;
+            border-bottom: 2px solid var(--border-color);
+            margin-bottom: 2rem;
+        }
+        .tab-btn {
+            padding: 1rem 2rem;
+            background: none;
+            border: none;
+            font-size: 1.1rem;
+            font-weight: bold;
+            color: var(--header-color);
+            cursor: pointer;
+            position: relative;
+        }
+        .tab-btn.active {
+            color: var(--primary-green);
+        }
+        .tab-btn.active::after {
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            width: 100%;
+            height: 3px;
+            background-color: var(--primary-green);
+        }
+
+        /* Cards */
+        .grid-3 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 2rem;
+        }
+        .card {
+            background: var(--bg-white);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .card-header {
+            background-color: var(--bg-light);
+            padding: 1.5rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .card-body {
+            padding: 1.5rem;
+            flex: 1;
+        }
+        .card-footer {
+            padding: 1.5rem;
+            background-color: var(--bg-light);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        /* Chat UI */
+        .advisor-container {
+            display: flex;
+            gap: 2rem;
+            height: 600px;
+        }
+        .chat-box {
+            flex: 1;
+            background: var(--bg-white);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .chat-history {
+            flex: 1;
+            padding: 1.5rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .chat-msg {
+            max-width: 80%;
+            padding: 1rem;
+            border-radius: 8px;
+        }
+        .msg-bot {
+            align-self: flex-start;
+            background-color: var(--bg-light);
+            border: 1px solid var(--border-color);
+        }
+        .msg-user {
+            align-self: flex-end;
+            background-color: var(--primary-green);
+            color: white;
+        }
+        .msg-error {
+            align-self: flex-start;
+            background-color: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+        }
+        .chat-input-area {
+            padding: 1rem;
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            gap: 1rem;
+        }
+        .chat-input {
+            flex: 1;
+            padding: 0.75rem;
+            border: 1px solid var(--border-color);
+            border-radius: 4px;
+            font-size: 1rem;
+        }
+        .chat-input:focus {
+            outline: none;
+            border-color: var(--primary-green);
+        }
+
+        .advisor-plan-view {
+            width: 400px;
+            background: var(--bg-white);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 1.5rem;
+            overflow-y: auto;
+        }
+        
+        .recommendation-panel {
+            background-color: #f0fdf4;
+            border: 2px solid var(--primary-green);
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin-top: 1rem;
+        }
+
+        /* Floating Chatbot */
+        .floating-chat-widget {
+            position: fixed;
+            bottom: 2rem;
+            right: 2rem;
+            z-index: 1000;
+        }
+        .floating-chat-btn {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            background-color: var(--cta-gold);
+            color: white;
+            border: none;
+            font-size: 1.5rem;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .floating-chat-btn:hover {
+            background-color: #d99320;
+        }
+        .floating-window {
+            position: absolute;
+            bottom: 80px;
+            right: 0;
+            width: 350px;
+            height: 450px;
+            background: var(--bg-white);
+            border-radius: 8px;
+            box-shadow: 0 5px 20px rgba(0,0,0,0.15);
+            display: flex;
+            flex-direction: column;
+            border: 1px solid var(--border-color);
+            overflow: hidden;
+        }
+        .floating-header {
+            background-color: var(--dark-green);
+            color: white;
+            padding: 1rem;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: Georgia, serif;
+            font-style: italic;
+        }
+        .close-btn {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 1.2rem;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useEffect, useRef } = React;
+
+        // Plan Data
+        const plansData = [
+            {
+                id: 'iul',
+                name: 'Indexed Universal Life (IUL)',
+                tagline: 'Flexible protection with market-linked growth.',
+                benefits: [
+                    'Cash value grows with market index',
+                    'Downside protection (floor)',
+                    'Flexible premiums',
+                    'Tax-advantaged growth'
+                ],
+                recommendedFor: 'growth'
+            },
+            {
+                id: 'vul',
+                name: 'Variable Universal Life (VUL)',
+                tagline: 'Maximum growth potential with direct market exposure.',
+                benefits: [
+                    'Direct investment in sub-accounts',
+                    'Highest growth potential',
+                    'Flexible premium payments',
+                    'Requires active management'
+                ],
+                recommendedFor: 'aggressive-growth' // Custom
+            },
+            {
+                id: 'whole-life',
+                name: 'Whole Life Insurance',
+                tagline: 'Guaranteed lifetime coverage and stable cash value.',
+                benefits: [
+                    'Guaranteed death benefit',
+                    'Fixed premiums for life',
+                    'Guaranteed cash value accumulation',
+                    'Potential for dividends'
+                ],
+                recommendedFor: 'stability'
+            }
+        ];
+
+        // Advisor Questions
+        const advisorQuestions = [
+            { key: 'age', label: 'What is your current age?' },
+            { key: 'familyStatus', label: 'Who are you looking to protect? (e.g., spouse, children, family, parents)' },
+            { key: 'priority', label: 'What is your main priority? (protection, growth, or stability)' },
+            { key: 'comfort', label: 'How comfortable are you with market risk? (not comfortable, somewhat comfortable, comfortable)' },
+            { key: 'budget', label: 'What is your estimated monthly budget? (Please include a number)' }
+        ];
+
+        // Main App Component
+        const App = () => {
+            const [activeTab, setActiveTab] = useState('explore'); 
+            const [selectedPlanContext, setSelectedPlanContext] = useState(null);
+
+            // Advisor State
+            const [advisorChat, setAdvisorChat] = useState([{ sender: 'bot', text: 'Welcome to the AI Plan Advisor! Let\'s find the perfect plan for you. ' + advisorQuestions[0].label }]);
+            const [currentQIndex, setCurrentQIndex] = useState(0);
+            const [advisorAnswers, setAdvisorAnswers] = useState({});
+            const [recommendationReady, setRecommendationReady] = useState(false);
+            const chatHistoryRef = useRef(null);
+
+            // Floating Chat State
+            const [floatingOpen, setFloatingOpen] = useState(false);
+            const [floatingChat, setFloatingChat] = useState([{ sender: 'bot', text: 'Hi! I am your Policy Assistant. I can answer questions about premium, cash value, riders, or compare IUL vs VUL vs Whole Life.' }]);
+            
+            // Auto-scroll advisor chat
+            useEffect(() => {
+                if (chatHistoryRef.current) {
+                    chatHistoryRef.current.scrollTop = chatHistoryRef.current.scrollHeight;
+                }
+            }, [advisorChat]);
+
+            const handleAskAI = (plan) => {
+                setSelectedPlanContext(plan);
+                setActiveTab('advisor');
+            };
+
+            const validateInput = (key, text) => {
+                const lower = text.toLowerCase().trim();
+                
+                // Reject gibberish
+                if (/^(asdf|gu|lol|xxx)$/i.test(lower) || lower.length < 2) {
+                    return { valid: false, error: "I didn't quite catch that. Could you please provide a clear answer?" };
+                }
+
+                switch (key) {
+                    case 'age':
+                        const ageNum = parseInt(text.replace(/[^0-9]/g, ''));
+                        if (isNaN(ageNum) || ageNum < 18 || ageNum > 90) {
+                            return { valid: false, error: "Please enter a valid age between 18 and 90." };
+                        }
+                        return { valid: true, value: ageNum };
+                    
+                    case 'familyStatus':
+                        if (!/(spouse|children|parents|family)/.test(lower)) {
+                            return { valid: false, error: "Please mention if you want to protect your spouse, children, parents, or family." };
+                        }
+                        return { valid: true, value: text };
+                    
+                    case 'priority':
+                        if (!/(protection|growth|stability)/.test(lower)) {
+                            return { valid: false, error: "Please choose your priority from: protection, growth, or stability." };
+                        }
+                        // Normalize priority
+                        let match = 'protection';
+                        if (lower.includes('growth')) match = 'growth';
+                        if (lower.includes('stability')) match = 'stability';
+                        return { valid: true, value: match };
+                    
+                    case 'comfort':
+                        if (!/(not comfortable|somewhat comfortable|comfortable)/.test(lower)) {
+                            return { valid: false, error: "Please select: not comfortable, somewhat comfortable, or comfortable." };
+                        }
+                        return { valid: true, value: text };
+                    
+                    case 'budget':
+                        if (!/\d/.test(lower) && !/\$/.test(lower)) {
+                            return { valid: false, error: "Please include a number (e.g., $100 or 500) for your budget." };
+                        }
+                        return { valid: true, value: text };
+                }
+                return { valid: true, value: text };
+            };
+
+            const generateRecommendation = (answers) => {
+                const priority = answers.priority || 'protection';
+                let recommended = null;
+
+                if (priority === 'stability') {
+                    recommended = plansData.find(p => p.id === 'whole-life');
+                } else if (priority === 'growth') {
+                    recommended = plansData.find(p => p.id === 'vul');
+                } else {
+                    recommended = plansData.find(p => p.id === 'iul');
+                }
+
+                return {
+                    plan: recommended,
+                    msg: `Based on your priority for ${priority} and your budget of ${answers.budget}, I strongly recommend the ${recommended.name}. It provides excellent coverage while meeting your goals.`
+                };
+            };
+
+            const handleAdvisorSend = (text) => {
+                if (!text.trim()) return;
+
+                // Add user message
+                setAdvisorChat(prev => [...prev, { sender: 'user', text }]);
+                
+                // If user came from a specific plan, we check if they are asking about it, 
+                // but since this is a guided flow, we process the guided flow first unless recommendation is ready.
+                if (recommendationReady || (selectedPlanContext && currentQIndex === 0 && advisorChat.length === 1)) {
+                    // Context mode active or recommendation finished: just answer generally
+                    setAdvisorChat(prev => [...prev, { sender: 'bot', text: `Thanks for asking about ${selectedPlanContext ? selectedPlanContext.name : 'the plan'}. (Demo: General response maintained in context mode)` }]);
+                    return;
+                }
+
+                // Process guided flow
+                const currentQ = advisorQuestions[currentQIndex];
+                const validation = validateInput(currentQ.key, text);
+
+                if (!validation.valid) {
+                    setAdvisorChat(prev => [...prev, { sender: 'error', text: validation.error }]);
+                    return;
+                }
+
+                // Valid answer
+                const newAnswers = { ...advisorAnswers, [currentQ.key]: validation.value };
+                setAdvisorAnswers(newAnswers);
+
+                if (currentQIndex < advisorQuestions.length - 1) {
+                    // Next question
+                    setCurrentQIndex(currentQIndex + 1);
+                    setAdvisorChat(prev => [...prev, { sender: 'bot', text: 'Great. ' + advisorQuestions[currentQIndex + 1].label }]);
+                } else {
+                    // Done
+                    setRecommendationReady(true);
+                    const rec = generateRecommendation(newAnswers);
+                    setAdvisorChat(prev => [...prev, { sender: 'bot', text: rec.msg }]);
+                }
+            };
+
+            // Explore Plans View
+            const ExploreView = () => (
+                <div className="grid-3">
+                    {plansData.map(plan => (
+                        <div key={plan.id} className="card">
+                            <div className="card-header">
+                                <h3 style={{fontSize: '1.4rem'}}>{plan.name}</h3>
+                                <p style={{color: 'var(--primary-green)', marginTop: '0.5rem', fontWeight: 'bold'}}>{plan.tagline}</p>
+                            </div>
+                            <div className="card-body">
+                                <h4>Key Benefits:</h4>
+                                <ul style={{marginTop: '0.5rem', paddingLeft: '1.2rem'}}>
+                                    {plan.benefits.map((b, i) => <li key={i} style={{marginBottom:'0.5rem'}}>{b}</li>)}
+                                </ul>
+                            </div>
+                            <div className="card-footer flex items-center justify-between">
+                                <button className="btn btn-outline" onClick={() => alert('Details view not implemented in demo')}>View Details</button>
+                                <button className="btn btn-gold" onClick={() => handleAskAI(plan)}>Ask AI</button>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            );
+
+            // Advisor View
+            const AdvisorView = () => {
+                const [inputText, setInputText] = useState('');
+
+                const onSend = () => {
+                    handleAdvisorSend(inputText);
+                    setInputText('');
+                };
+
+                return (
+                    <div className="advisor-container">
+                        <div className="chat-box shadow">
+                            <div style={{background: 'var(--header-color)', color: 'white', padding: '1rem'}}>
+                                <h3 style={{color: 'white', margin: 0}}>AI Plan Advisor</h3>
+                            </div>
+                            <div className="chat-history" ref={chatHistoryRef}>
+                                {advisorChat.map((msg, i) => (
+                                    <div key={i} className={`chat-msg ${msg.sender === 'user' ? 'msg-user' : msg.sender === 'error' ? 'msg-error' : 'msg-bot'}`}>
+                                        {msg.text}
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="chat-input-area">
+                                <input 
+                                    type="text" 
+                                    className="chat-input" 
+                                    placeholder="Type your answer here..."
+                                    value={inputText}
+                                    onChange={e => setInputText(e.target.value)}
+                                    onKeyPress={e => e.key === 'Enter' && onSend()}
+                                />
+                                <button className="btn btn-primary" onClick={onSend}>Send</button>
+                            </div>
+                        </div>
+                        
+                        {/* Context panel */}
+                        <div className="advisor-plan-view shadow">
+                            <h3 style={{borderBottom: '2px solid var(--border-color)', paddingBottom: '0.5rem', marginBottom: '1rem'}}>
+                                {selectedPlanContext ? 'Plan Context' : 'Recommendation'}
+                            </h3>
+                            
+                            {selectedPlanContext && !recommendationReady && (
+                                <div>
+                                    <p style={{fontStyle: 'italic', color: 'gray', marginBottom: '1rem'}}>User came from Explore asking about:</p>
+                                    <h4 style={{color: 'var(--primary-green)', fontSize: '1.2rem'}}>{selectedPlanContext.name}</h4>
+                                    <p style={{marginTop: '0.5rem'}}>{selectedPlanContext.tagline}</p>
+                                    <ul style={{marginTop: '0.5rem', paddingLeft: '1.2rem'}}>
+                                        {selectedPlanContext.benefits.map((b, i) => <li key={i}>{b}</li>)}
+                                    </ul>
+                                </div>
+                            )}
+
+                            {recommendationReady && (
+                                <div className="recommendation-panel">
+                                    <h4 style={{color: 'var(--primary-green)'}}>Recommended for You</h4>
+                                    <div style={{marginTop: '1rem'}}>
+                                        <strong>Coverage:</strong> Optimal based on your budget
+                                        <br/>
+                                        <strong>Estimated Premium:</strong> {advisorAnswers.budget}
+                                    </div>
+                                    <p style={{marginTop: '1rem', fontStyle: 'italic'}}>
+                                        This recommendation is based on your focus on {advisorAnswers.priority}.
+                                    </p>
+                                </div>
+                            )}
+
+                            {!selectedPlanContext && !recommendationReady && (
+                                <div style={{color: 'gray', textAlign: 'center', marginTop: '2rem'}}>
+                                    Answer the questions to get a personalized plan recommendation.
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                );
+            }
+
+            // Floating Chatbot Component
+            const FloatingChatbot = () => {
+                const [chatInput, setChatInput] = useState('');
+                const floatRef = useRef(null);
+
+                useEffect(() => {
+                    if (floatRef.current) {
+                        floatRef.current.scrollTop = floatRef.current.scrollHeight;
+                    }
+                }, [floatingChat]);
+
+                const handleFloatSend = () => {
+                    if (!chatInput.trim()) return;
+                    
+                    const userMsg = chatInput;
+                    setFloatingChat(prev => [...prev, { sender: 'user', text: userMsg }]);
+                    setChatInput('');
+
+                    // Keyword based logic
+                    setTimeout(() => {
+                        const lower = userMsg.toLowerCase();
+                        let response = "I can assist with queries about premium, cash value, riders, or compare IUL vs VUL vs Whole Life.";
+                        
+                        if (lower.includes('premium')) {
+                            response = "Premiums are your payments. Whole Life has fixed premiums. IUL and VUL often offer flexible premiums depending on the cash value.";
+                        } else if (lower.includes('cash value')) {
+                            response = "Cash value is the investment portion of permanent policies. It grows tax-deferred and can be borrowed against.";
+                        } else if (lower.includes('rider')) {
+                            response = "Riders are add-ons like Accelerated Death Benefit, Long-Term Care, or Waiver of Premium that customize your policy.";
+                        } else if (lower.includes('vs') || lower.includes('compare')) {
+                            response = "Whole life is stable and guaranteed. IUL uses stock index options for growth with downside protection. VUL invests directly in funds for max growth but with market risk.";
+                        }
+
+                        setFloatingChat(prev => [...prev, { sender: 'bot', text: response }]);
+                    }, 500);
+                };
+
+                return (
+                    <div className="floating-chat-widget">
+                        {floatingOpen && (
+                            <div className="floating-window">
+                                <div className="floating-header">
+                                    <span>Policy Assistant</span>
+                                    <button className="close-btn" onClick={() => setFloatingOpen(false)}>×</button>
+                                </div>
+                                <div className="chat-history" style={{background: 'var(--bg-light)'}} ref={floatRef}>
+                                    {floatingChat.map((msg, i) => (
+                                        <div key={i} className={`chat-msg ${msg.sender === 'user' ? 'msg-user' : 'msg-bot'}`} style={{padding: '0.75rem', fontSize: '0.9rem'}}>
+                                            {msg.text}
+                                        </div>
+                                    ))}
+                                </div>
+                                <div className="chat-input-area" style={{padding: '0.5rem'}}>
+                                    <input 
+                                        type="text" 
+                                        className="chat-input" 
+                                        placeholder="Ask a question..."
+                                        value={chatInput}
+                                        onChange={e => setChatInput(e.target.value)}
+                                        onKeyPress={e => e.key === 'Enter' && handleFloatSend()}
+                                    />
+                                    <button className="btn btn-primary" style={{padding: '0.5rem 1rem'}} onClick={handleFloatSend}>&gt;</button>
+                                </div>
+                            </div>
+                        )}
+                        {!floatingOpen && (
+                            <button className="floating-chat-btn" onClick={() => setFloatingOpen(true)}>
+                                💬
+                            </button>
+                        )}
+                    </div>
+                );
+            }
+
+            return (
+                <div style={{minHeight: '100vh'}}>
+                    <header className="header">
+                        <h1>LifeGuard Solutions</h1>
+                        <p style={{fontSize: '1.2rem', fontFamily: 'Georgia, serif', fontStyle: 'italic'}}>Secure your future with intelligent life insurance</p>
+                    </header>
+
+                    <div className="container">
+                        <div className="tabs">
+                            <button 
+                                className={`tab-btn ${activeTab === 'explore' ? 'active' : ''}`}
+                                onClick={() => setActiveTab('explore')}
+                            >
+                                Explore Plans
+                            </button>
+                            <button 
+                                className={`tab-btn ${activeTab === 'advisor' ? 'active' : ''}`}
+                                onClick={() => setActiveTab('advisor')}
+                            >
+                                AI Plan Advisor
+                            </button>
+                        </div>
+
+                        {activeTab === 'explore' && <ExploreView />}
+                        {activeTab === 'advisor' && <AdvisorView />}
+                    </div>
+
+                    <FloatingChatbot />
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
