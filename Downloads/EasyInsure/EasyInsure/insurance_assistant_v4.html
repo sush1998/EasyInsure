@@ -112,8 +112,6 @@
     const IconInfo = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>;
     const IconClock = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>;
     const IconLock = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="w-3 h-3"><path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>;
-    const IconSparkles = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="w-8 h-8"><path strokeLinecap="round" strokeLinejoin="round" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-7.714 2.143L11 21l-2.286-6.857L1 12l7.714-2.143L11 3z"></path></svg>;
-    const IconPen = () => <svg fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24" className="w-8 h-8"><path strokeLinecap="round" strokeLinejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>;
 
     // --- REUSABLE COMPONENTS ---
     const AutoSaveIndicator = ({ status = 'saved' }) => (
@@ -122,7 +120,7 @@
           <><IconLoader2 /><span className="text-[12px] text-[#6B6B6B]">Saving...</span></>
         )}
         {status === 'saved' && (
-          <><div className="w-2 h-2 rounded-full bg-[#00856A]" /><span className="text-[12px] text-[#6B6B6B]">Saved just now</span></>
+          <><div className="w-2 h-2 rounded-full bg-[#00856A]" /><span className="text-[12px] text-[#6B6B6B]">Browser session only</span></>
         )}
         {status === 'error' && (
           <><div className="w-2 h-2 rounded-full bg-[#B85C00]" /><span className="text-[12px] text-[#B85C00]">Couldn't save — check connection</span></>
@@ -426,7 +424,7 @@
       // Application Flow States
       const [applicationMode, setApplicationMode] = useState("manual"); // "manual" or "ai"
       const [aiIntakeMessages, setAiIntakeMessages] = useState([
-        { role: "assistant", text: "Hi! I'm here to help you fill out your application. Let's start with your full legal name?" }
+        { role: "assistant", text: "Let's try the application walkthrough. Enter a fictional name to begin." }
       ]);
       const [aiIntakeInput, setAiIntakeInput] = useState("");
       const [isAiIntakeLoading, setIsAiIntakeLoading] = useState(false);
@@ -529,7 +527,7 @@
 
       const handleFinalSubmit = () => {
          if (isChecked) {
-            alert("Application Submitted Successfully!");
+            alert("Demo complete. No application was submitted.");
             setActiveTab("start-app");
          }
       };
@@ -568,30 +566,26 @@
         setAiIntakeInput("");
         setIsAiIntakeLoading(true);
 
-        try {
-          // Prepend Intake Specialist Instructions to help Gemini focus on form data
-          const response = await fetch('http://localhost:3000/api/chat', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-              messages: newMessages,
-              mode: 'intake',
-              context: `You are now the EasyInsure Intake Specialist. Your goal is to gather: name, DOB, email, phone, street, city, state, zip. Ask for them one by one. Be friendly and efficient. Current data collected: ${JSON.stringify(manualFormData)}`
-            })
-          });
-          const data = await response.json();
-          setAiIntakeMessages([...newMessages, { role: "assistant", text: data.text }]);
-          
-          // Logic to update manualFormData based on AI extraction would go here in a real app
-          // For this demo, we can simulate extracting "name" if it looks like one
-          if (aiIntakeMessages.length === 1) {
-             setManualFormData(prev => ({ ...prev, fullName: aiIntakeInput }));
-          }
-        } catch (error) {
-          console.error("AI Intake Error:", error);
-        } finally {
-          setIsAiIntakeLoading(false);
+        // Demo intake stays in browser memory, never sends applicant details to an AI provider.
+        const fields = [
+          ["fullName", "Enter a fictional date of birth (MM/DD/YYYY)."],
+          ["dateOfBirth", "Enter a sample email address."],
+          ["email", "Enter a fictional phone number."],
+          ["phone", "Enter a fictional street address."],
+          ["street", "Enter a sample city."],
+          ["city", "Enter a sample state."],
+          ["state", "Enter a sample ZIP code."],
+          ["zip", "Your demo contact details are complete. Continue to review or switch to manual mode."]
+        ];
+        const index = aiIntakeMessages.filter(m => m.role === "user").length;
+        if (index < fields.length) {
+          const [field, next] = fields[index];
+          setManualFormData(prev => ({ ...prev, [field]: aiIntakeInput.trim() }));
+          setAiIntakeMessages([...newMessages, { role: "assistant", text: next }]);
+        } else {
+          setAiIntakeMessages([...newMessages, { role: "assistant", text: "The sample intake is complete. Continue to review or switch to manual mode." }]);
         }
+        setIsAiIntakeLoading(false);
       };
 
       const progress = Math.min((currentStep / advisorQuestions.length) * 100, 100);
@@ -655,7 +649,7 @@
         setIsPlanChatLoading(true);
 
         try {
-            const res = await fetch("http://localhost:3000/api/chat", {
+            const res = await fetch("/api/chat", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -666,10 +660,10 @@
                 })
             });
             const data = await res.json();
-            const reply = data.reply || "I'm sorry, I couldn't connect to the secure AI server. Ensure node server-v4.js is running.";
+            const reply = data.reply || data.error || "AI is unavailable right now.";
             setSpecificPlanChats(prev => ({ ...prev, [activeSpecificPlan.id]: [...prev[activeSpecificPlan.id], {role: "assistant", text: reply}] }));
         } catch(e) {
-            setSpecificPlanChats(prev => ({ ...prev, [activeSpecificPlan.id]: [...prev[activeSpecificPlan.id], {role: "assistant", text: "Error connecting to local AI server."}] }));
+            setSpecificPlanChats(prev => ({ ...prev, [activeSpecificPlan.id]: [...prev[activeSpecificPlan.id], {role: "assistant", text: "AI is unavailable right now."}] }));
         }
         setIsPlanChatLoading(false);
       };
@@ -682,7 +676,7 @@
         setIsAiLoading(true);
         
         try {
-            const res = await fetch("http://localhost:3000/api/chat", {
+            const res = await fetch("/api/chat", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -695,7 +689,7 @@
             const reply = data.reply || "Error connecting to AI Server.";
             setAiMessages(p => [...p, { role: "assistant", text: reply }]);
         } catch(e) {
-            setAiMessages(p => [...p, { role: "assistant", text: "Error connecting to secure AI Server." }]);
+            setAiMessages(p => [...p, { role: "assistant", text: "AI is unavailable right now." }]);
         }
         setIsAiLoading(false);
       };
@@ -733,6 +727,7 @@
 
       return (
         <div className="min-h-screen pb-10 flex flex-col pt-[90px]">
+            <div role="note" className="max-w-7xl mx-auto px-6 py-3 text-sm text-slate-600">Independent portfolio prototype, not an official insurer service. Use fictional details only. AI chat messages may be sent to Google Gemini when enabled. Not insurance advice.</div>
             {/* Header / Mode Toggle Container */}
             <header className="fixed top-0 left-0 right-0 z-50 transition-all duration-300 bg-white border-b border-[#E8E8E4]" style={{ height: '72px' }}>
                 <div className="h-full px-8 flex items-center justify-between">
@@ -775,7 +770,7 @@
                                 <a key={item} href="#" className="text-[15px] text-[#6B6B6B] hover:text-[#00856A] transition-colors">{item}</a>
                             ))}
                         </nav>
-                        <button className="bg-[#1A1A1A] text-white px-6 py-2.5 rounded-full text-[15px] font-medium hover:bg-[#333333] transition-colors">Sign In</button>
+                        <button className="bg-[#1A1A1A] text-white px-6 py-2.5 rounded-full text-[15px] font-medium hover:bg-[#333333] transition-colors" onClick={() => setActiveTab("login")}>Try demo</button>
                     </div>
                 </div>
             </header>
@@ -974,19 +969,11 @@
                 <div className="bg-[#00856A] p-8 text-center text-white relative">
                   <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4"><IconShield/></div>
                   <h2 className="text-3xl font-serif italic">Welcome Back</h2>
-                  <p className="opacity-80 text-sm mt-1">Log in to continue your application</p>
+                  <p className="opacity-80 text-sm mt-1">Continue the sample application walkthrough</p>
                 </div>
                 <div className="p-8 space-y-6">
-                  <form onSubmit={handleLoginSuccess} className="space-y-4">
-                    <div><label className="text-sm font-bold text-slate-600">Email Address</label><input type="email" required className="w-full border border-slate-300 rounded-xl px-4 py-3 mt-1 outline-none focus:border-[#00856A]" placeholder="you@example.com"/></div>
-                    <div><label className="text-sm font-bold text-slate-600">Password</label><input type="password" required className="w-full border border-slate-300 rounded-xl px-4 py-3 mt-1 outline-none focus:border-[#00856A]" placeholder="••••••••"/></div>
-                    <button type="submit" className="w-full bg-[#00856A] text-white rounded-xl py-4 font-bold uppercase text-xs tracking-widest shadow-md hover:bg-[#006B54]">Log In securely</button>
-                  </form>
-                  <div className="flex items-center gap-4"><div className="flex-1 h-px bg-slate-200"></div><span className="text-xs text-slate-400 font-bold uppercase">Or continue with</span><div className="flex-1 h-px bg-slate-200"></div></div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <button onClick={handleLoginSuccess} className="flex justify-center items-center gap-2 border border-slate-300 rounded-xl py-3 hover:bg-slate-50"><IconGoogle/> <span className="font-bold text-slate-700 text-sm">Google</span></button>
-                    <button onClick={handleLoginSuccess} className="flex justify-center items-center gap-2 border border-slate-300 rounded-xl py-3 hover:bg-slate-50"><IconApple/> <span className="font-bold text-slate-700 text-sm">Apple</span></button>
-                  </div>
+                  <p className="text-sm text-slate-600">This prototype does not have authentication or real insurance accounts.</p>
+                  <button onClick={handleLoginSuccess} className="w-full bg-[#00856A] text-white rounded-xl py-4 font-bold uppercase text-xs tracking-widest shadow-md hover:bg-[#006B54]">Continue demo</button>
                 </div>
               </div>
             )}
@@ -1009,7 +996,7 @@
                   <div className="bg-white rounded-2xl p-8 border border-slate-200 shadow hover:shadow-md transition-shadow cursor-pointer text-center flex flex-col items-center">
                     <div className="w-20 h-20 bg-slate-100 rounded-full flex items-center justify-center text-slate-600 border border-slate-200 mb-5"><IconPen /></div>
                     <h3 className="text-2xl font-serif italic text-slate-800 mb-3">Fill Manually</h3>
-                    <p className="text-slate-500 mb-6 leading-relaxed">Prefer to do it yourself? Fill out standard robust digital forms securely on your own time.</p>
+                    <p className="text-slate-500 mb-6 leading-relaxed">Prefer to do it yourself? Explore a sample digital application form.</p>
                     <button onClick={() => { setApplicationMode('manual'); setActiveTab('manual-form'); }} className="mt-auto w-full bg-slate-100 text-slate-700 py-3 rounded-xl font-bold uppercase tracking-wide border border-slate-200 hover:bg-slate-200 transition-all">Select Manual Forms</button>
 
                   </div>
@@ -1252,20 +1239,20 @@
 
                       {/* FINAL ACTIONS */}
                       <div className="rounded-lg p-5 mb-6 bg-[#F7FBF8] border border-[#d1e9e4]">
-                        <p className="text-[13px] text-[#333333]">By submitting you confirm all information is accurate. Penn Mutual may contact you for additional verification.</p>
+                        <p className="text-[13px] text-[#333333]">This is a sample application. Nothing is submitted to an insurer.</p>
                       </div>
 
                       <label className="flex items-start gap-3 mb-6 cursor-pointer">
                         <input type="checkbox" checked={isChecked} onChange={e => setIsChecked(e.target.checked)} className="mt-1 w-5 h-5 rounded accent-[#00856A]" />
-                        <span className="text-[14px] text-[#333333]">I confirm the above information is true and accurate</span>
+                        <span className="text-[14px] text-[#333333]">I confirm I am using fictional sample details</span>
                       </label>
 
                       <div className="flex gap-4">
                         <button onClick={() => setActiveTab("manual-step-2")} className="flex-1 h-14 rounded-lg border-[1.5px] border-[#00856A] text-[#00856A] font-medium text-[14px] hover:bg-[#f0f9f7] transition-all">← Go Back to Edit</button>
-                        <button onClick={handleFinalSubmit} disabled={!isChecked} className={`flex-1 h-14 rounded-lg uppercase tracking-widest font-bold text-[14px] transition-all ${isChecked ? 'bg-[#00856A] text-white hover:opacity-90' : 'bg-[#CCCCCC] text-white cursor-not-allowed'}`}>Submit Application →</button>
+                        <button onClick={handleFinalSubmit} disabled={!isChecked} className={`flex-1 h-14 rounded-lg uppercase tracking-widest font-bold text-[14px] transition-all ${isChecked ? 'bg-[#00856A] text-white hover:opacity-90' : 'bg-[#CCCCCC] text-white cursor-not-allowed'}`}>Finish demo</button>
                       </div>
                       <div className="flex items-center justify-center gap-2 mt-4 text-[#6B6B6B]">
-                        <IconLock /><span className="text-[12px]">256-bit encrypted · Your data is secure</span>
+                        <IconLock /><span className="text-[12px]">Demo only. No real application is sent.</span>
                       </div>
                     </div>
                   </div>
@@ -1330,7 +1317,7 @@
                     </div>
 
                     <div className="text-center mt-6">
-                       <p className="text-[12px] text-[#6B6B6B]">Want to stop here? Your progress is saved. <button onClick={() => setShowExitConfirmation(true)} className="underline">Come back later →</button></p>
+                       <p className="text-[12px] text-[#6B6B6B]">Want to stop here? Progress is session-only. <button onClick={() => setShowExitConfirmation(true)} className="underline">Come back later →</button></p>
                     </div>
                   </div>
                 </div>
@@ -1363,7 +1350,7 @@
                 <div className="bg-white rounded-2xl p-12 max-w-[520px] w-full shadow-2xl text-center space-y-6 animate-[popIn_0.3s_ease]">
                     <div className="w-16 h-16 bg-[#00856A] rounded-full flex items-center justify-center text-white mx-auto shadow-lg"><IconCheck /></div>
                     <h2 className="font-serif italic text-3xl text-[#333333]">Your progress is saved</h2>
-                    <p className="text-[#4A4A4A]">We've saved everything you've filled so far. You can come back anytime and pick up exactly where you left off.</p>
+                    <p className="text-[#4A4A4A]">Your sample entries stay in this browser session and are lost if you reload the page.</p>
                     <div className="bg-[#F7FBF8] border border-[#d1e9e4] rounded-xl p-6 text-left space-y-3">
                        <p className="text-[13px] font-bold text-[#6B6B6B] uppercase tracking-wider mb-2">Progress Summary</p>
                        <div className="flex justify-between items-center"><span className="text-sm">Personal Information</span> <span className="bg-[#E8F5EF] text-[#1B6B4A] text-[10px] font-bold px-2 py-1 rounded uppercase">Complete</span></div>
@@ -1385,7 +1372,7 @@
                        <IconInfo />
                     </div>
                     <h2 className="font-serif italic text-3xl text-[#333333]">Going back?</h2>
-                    <p className="text-[#4A4A4A]">Your progress on this specific step won't be saved if you go back. Your completed previous steps are safe, though.</p>
+                    <p className="text-[#4A4A4A]">Your sample entries are available only during this browser session.</p>
                     <div className="space-y-3">
                        <button onClick={() => setShowBackWarning(false)} className="w-full h-14 bg-[#00856A] text-white rounded-xl font-bold uppercase tracking-widest text-sm hover:opacity-90 transition-all">Stay and continue</button>
                        <button onClick={() => { 
@@ -1395,7 +1382,7 @@
                          else if (activeTab === 'ai-intake') setActiveTab('start-app');
                        }} className="w-full h-14 bg-white border border-[#E8E8E4] text-[#4A4A4A] rounded-xl font-medium text-sm hover:bg-gray-50 transition-all">Go back, I'll redo this step</button>
                     </div>
-                    <p className="text-[11px] text-[#6B6B6B]">Your completed steps are always saved automatically.</p>
+                    <p className="text-[11px] text-[#6B6B6B]">Sample entries are held in browser memory only.</p>
                 </div>
             </div>
           )}
