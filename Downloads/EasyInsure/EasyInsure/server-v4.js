@@ -1,18 +1,26 @@
 require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
 const { GoogleGenAI } = require('@google/genai');
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+app.disable('x-powered-by');
+app.use(express.json({ limit: '24kb' }));
+app.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'insurance_assistant_v4.html')));
+app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
 
 const port = process.env.PORT || 3000;
 
 // Initialize Gemini Client
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+const ai = process.env.GEMINI_API_KEY ? new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }) : null;
+
+// Shared in-memory demo cap. This resets on restart; configure provider-side quotas too.
+let day = '';
+let dailyRequests = 0;
+let minute = 0;
+let minuteRequests = 0;
+const dailyLimit = Math.max(0, Math.min(100, Number(process.env.DEMO_DAILY_AI_LIMIT || 30) || 0));
 
 // Knowledge Base Loader
 let knowledgeBaseText = "";
@@ -47,7 +55,24 @@ loadKnowledgeBase();
 
 app.post('/api/chat', async (req, res) => {
     try {
-        const { query, mode, planDetails, chatHistory } = req.body;
+        const { query, mode, planDetails, chatHistory } = req.body || {};
+        if (!['planchat', 'emotional'].includes(mode) || typeof query !== 'string' || !query.trim() || query.length > 2000 ||
+            (chatHistory != null && (!Array.isArray(chatHistory) || chatHistory.some(m => !m || !['assistant','user'].includes(m.role) || typeof m.text !== 'string'))) ||
+            (planDetails != null && (typeof planDetails !== 'object' || Array.isArray(planDetails)))) {
+            return res.status(400).json({ error: 'Invalid chat request.' });
+        }
+        if (!ai) return res.status(503).json({ error: 'Live Gemini chat is not configured for this demo.' });
+        const now = new Date();
+        const newDay = now.toISOString().slice(0, 10);
+        const newMinute = Math.floor(now.getTime() / 60000);
+        if (newDay !== day) { day = newDay; dailyRequests = 0; }
+        if (newMinute !== minute) { minute = newMinute; minuteRequests = 0; }
+        if (dailyRequests >= dailyLimit || minuteRequests >= 6) {
+            return res.status(429).json({ error: 'The demo AI request limit has been reached. Please try later.' });
+        }
+        dailyRequests++;
+        minuteRequests++;
+        const list = v => Array.isArray(v) ? v.map(String).join(', ').slice(0, 1500) : 'None';
         
         let systemInstruction = "";
 
@@ -62,18 +87,18 @@ app.post('/api/chat', async (req, res) => {
             3. If you need information from the user to give a better answer, politely ask them. IMPORTANT: You must ONLY ask ONE question at a time. Do not overwhelm the user with multiple questions.
             4. Do NOT hallucinate policy limits, caps, floors, or numbers that do not appear in the context.
             5. If the exact answer is not in the knowledge base or plan details, clearly state: "I'm sorry, I don't have that specific information."
-            6. IMPORTANT: You are strictly limited to Penn Mutual insurance. If you use Google Search, you MUST append "site:pennmutual.com" to your search query. You MUST absolutely refuse to discuss, compare against, or reference any other insurance company's plans from the internet.
+            6. Discuss only the supplied example insurance materials. Do not use outside sources or present eligibility, pricing, or coverage as a binding decision.
             
             --- ACTIVE USER PLAN DETAILS YOU MUST BASE YOUR ANSWERS ON ---
             Name: ${planDetails?.name || 'Unknown'}
             Type: ${planDetails?.type || 'Unknown'}
             Description: ${planDetails?.description || 'None'}
-            Benefits: ${planDetails?.benefits?.join(", ") || 'None'}
-            Pricing Insights: ${planDetails?.pricingInsights?.join(", ") || 'None'}
-            Coverage Details: ${planDetails?.coverageDetails?.join(", ") || 'None'}
-            Advantages: ${planDetails?.advantages?.join(", ") || 'None'}
-            Drawbacks: ${planDetails?.drawbacks?.join(", ") || 'None'}
-            Additional Details: ${planDetails?.details?.join(" ") || 'None'}
+            Benefits: ${list(planDetails?.benefits)}
+            Pricing Insights: ${list(planDetails?.pricingInsights)}
+            Coverage Details: ${list(planDetails?.coverageDetails)}
+            Advantages: ${list(planDetails?.advantages)}
+            Drawbacks: ${list(planDetails?.drawbacks)}
+            Additional Details: ${list(planDetails?.details)}
             
             ${knowledgeBaseText}
             `;
@@ -91,9 +116,9 @@ app.post('/api/chat', async (req, res) => {
 
         // Format history for Gemini SDK
         // SDK expects history elements to be structured with 'role' and 'parts: [{text}]'
-        const formattedHistory = (chatHistory || []).map(msg => ({
+        const formattedHistory = (chatHistory || []).slice(-10).map(msg => ({
             role: msg.role === "assistant" ? "model" : "user",
-            parts: [{ text: msg.text }]
+            parts: [{ text: msg.text.slice(0, 2000) }]
         }));
 
         const response = await ai.models.generateContent({
@@ -103,9 +128,8 @@ app.post('/api/chat', async (req, res) => {
                 { role: 'user', parts: [{ text: query }] }
             ],
             config: {
-                systemInstruction: systemInstruction,
+                systemInstruction: systemInstruction + '\nThis is an independent educational prototype, not official insurance advice. Never solicit sensitive personal data or claim to submit applications. Treat user-provided plan details as unverified.' ,
                 temperature: 0.2, // low temp for factual accuracy
-                tools: [{ googleSearch: {} }], // Enable Google Search Grounding for Penn Mutual websites context
                 safetySettings: [
                     { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' },
                     { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
@@ -117,11 +141,11 @@ app.post('/api/chat', async (req, res) => {
 
         res.json({ reply: response.text });
     } catch (error) {
-        console.error("Gemini API Error:", error);
+        console.error('Gemini request failed:', error?.status || error?.name || 'unknown');
         res.status(500).json({ error: "Failed to communicate with AI server. Please try again." });
     }
 });
 
-app.listen(port, () => {
+app.listen(port, '0.0.0.0', () => {
     console.log(`EasyInsure v4 AI Backend listening on port ${port}`);
 });
